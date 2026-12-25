@@ -6,7 +6,7 @@ The one page to read before working on this repo. It says what we are building, 
 
 **Phase:** building stage 1. The design and the implementation plan are committed; app code is being written.
 
-**In the repo today:** this page, the README, the checks that keep this page current, and the design and plan under `docs/`.
+**In the repo today:** this page, the README, the checks that keep this page current, the design and plan under `docs/`, and the offline rules in `android/core` with 50 passing JVM tests. The Android app is being added.
 
 ## What we are building
 
@@ -56,7 +56,14 @@ Rules that follow from it:
 
 ## How to run it
 
-Nothing to run yet. When there is, put the exact commands here for setup, running and testing.
+Toolchain lives outside the repo at `C:\Users\shash\android-tools` (JDK 17, Android SDK 35, Gradle 8.13). The environment script is `C:\Users\shash\android-tools\env.sh`; it trusts the Windows certificate store because this machine's HTTPS is re-signed.
+
+```bash
+source /c/Users/shash/android-tools/env.sh
+cd android
+./gradlew :core:test          # rules only, no emulator needed
+./gradlew :app:assembleDebug  # builds the APK
+```
 
 ## Daily log
 
@@ -64,7 +71,8 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
-- Added `docs/design.md` (scope, the append-only event log, alarm and consent decisions, failure table) and `docs/plan.md` (13 test-first tasks from toolchain to screens). No app code yet, so there is nothing to build or run.
+- Added the offline rules in `android/core`: append-only event log with a tail repair and checksum, schedule maths, consent and mute, missed reminders split into "tablet was off" and "shown, no response", the recording gate and the upload outbox. 50 JVM tests pass. Not yet exercised on a device.
+- Added `docs/design.md` (scope, the event log, alarm and consent decisions, failure table) and `docs/plan.md` (test-first tasks from toolchain to screens).
 
 ### 2026-12-25
 
@@ -85,6 +93,29 @@ Written by `scripts/home-repo.sh`. Do not edit by hand.
 CLAUDE.md
 HOME_REPO.md
 README.md
+android/.gitignore
+android/build.gradle.kts
+android/core/build.gradle.kts
+android/core/src/main/kotlin/app/parentcare/core/Clock.kt
+android/core/src/main/kotlin/app/parentcare/core/Event.kt
+android/core/src/main/kotlin/app/parentcare/core/EventCodec.kt
+android/core/src/main/kotlin/app/parentcare/core/EventStore.kt
+android/core/src/main/kotlin/app/parentcare/core/Ids.kt
+android/core/src/main/kotlin/app/parentcare/core/Outbox.kt
+android/core/src/main/kotlin/app/parentcare/core/ParentCareService.kt
+android/core/src/main/kotlin/app/parentcare/core/Schedule.kt
+android/core/src/main/kotlin/app/parentcare/core/State.kt
+android/core/src/test/kotlin/app/parentcare/core/EventLogTest.kt
+android/core/src/test/kotlin/app/parentcare/core/ReminderLifecycleTest.kt
+android/core/src/test/kotlin/app/parentcare/core/ScheduleTest.kt
+android/core/src/test/kotlin/app/parentcare/core/ServiceTest.kt
+android/core/src/test/kotlin/app/parentcare/core/StateTest.kt
+android/gradle.properties
+android/gradle/wrapper/gradle-wrapper.jar
+android/gradle/wrapper/gradle-wrapper.properties
+android/gradlew
+android/gradlew.bat
+android/settings.gradle.kts
 docs/design.md
 docs/plan.md
 scripts/home-repo.sh
