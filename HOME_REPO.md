@@ -4,9 +4,9 @@ The one page to read before working on this repo. It says what we are building, 
 
 ## Current status
 
-**Phase:** planning. There is no app code, so there is nothing to build, run or test yet.
+**Phase:** building stage 1. The design and the implementation plan are committed; app code is being written.
 
-**In the repo today:** this page, the README, and the checks that keep this page current.
+**In the repo today:** this page, the README, the checks that keep this page current, and the design and plan under `docs/`.
 
 ## What we are building
 
@@ -50,9 +50,9 @@ Rules that follow from it:
 
 ## Next steps
 
-1. Owners answer the open questions and set the guardrails.
-2. Test on the chosen tablet that a reminder survives a restart, a night idle and no internet.
-3. Start the tablet app.
+1. Owners answer the open questions: language, voice, tablet model, and one or two parents per home.
+2. Build the offline core first: schedules, missed reminders, consent, the recording outbox. In progress.
+3. Then alarms, recording and the screens; test on the chosen tablet.
 
 ## How to run it
 
@@ -61,6 +61,10 @@ Nothing to run yet. When there is, put the exact commands here for setup, runnin
 ## Daily log
 
 Newest first. One entry per day, with a line for each push: what changed, why, and anything left broken or unfinished.
+
+### 2026-12-26
+
+- Added `docs/design.md` (scope, the append-only event log, alarm and consent decisions, failure table) and `docs/plan.md` (13 test-first tasks from toolchain to screens). No app code yet, so there is nothing to build or run.
 
 ### 2026-12-25
 
@@ -81,6 +85,8 @@ Written by `scripts/home-repo.sh`. Do not edit by hand.
 CLAUDE.md
 HOME_REPO.md
 README.md
+docs/design.md
+docs/plan.md
 scripts/home-repo.sh
 ```
 <!-- AUTO:END -->
