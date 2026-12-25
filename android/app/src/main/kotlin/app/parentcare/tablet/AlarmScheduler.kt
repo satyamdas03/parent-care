@@ -15,6 +15,7 @@ object AlarmActions {
     const val REMINDER = "app.parentcare.tablet.REMINDER"
     const val QUESTION = "app.parentcare.tablet.QUESTION"
     const val REPEAT = "app.parentcare.tablet.REPEAT"
+    const val REFRESH = "app.parentcare.tablet.REFRESH"
     const val EXTRA_ATTEMPT = "attempt"
 }
 
@@ -64,7 +65,7 @@ class AlarmScheduler(private val context: Context, private val service: ParentCa
     fun cancelAll(plan: ReminderPlan) {
         plan.reminders.indices.forEach { cancel(REMINDER_BASE + it, AlarmActions.REMINDER) }
         cancel(REQUEST_QUESTION, AlarmActions.QUESTION)
-        cancelRepeats()
+        // Repeats deliberately survive a re-arm; only Done cancels them.
     }
 
     private fun schedule(
@@ -103,7 +104,7 @@ class AlarmScheduler(private val context: Context, private val service: ParentCa
         const val REMINDER_BASE = 100
         const val REQUEST_QUESTION = 200
         const val REPEAT_BASE = 300
-        const val MAX_ATTEMPTS = 3
+        const val MAX_ATTEMPTS = 2 // one initial sound plus two repeats: three in all
         const val REPEAT_SECONDS = 180L
     }
 }

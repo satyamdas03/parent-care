@@ -58,6 +58,7 @@ object EventCodec {
             '\\' -> append("\\\\")
             '\t' -> append("\\t")
             '\n' -> append("\\n")
+            '\r' -> append("\\r")
             else -> append(c)
         }
     }
@@ -71,6 +72,7 @@ object EventCodec {
                     '\\' -> { append('\\'); i += 2 }
                     't' -> { append('\t'); i += 2 }
                     'n' -> { append('\n'); i += 2 }
+                    'r' -> { append('\r'); i += 2 }
                     else -> { append(c); i += 1 }
                 }
             } else {

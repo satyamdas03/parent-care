@@ -2,7 +2,11 @@ package app.parentcare.tablet
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -18,7 +22,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.parentcare.core.ConsentStatus
-import app.parentcare.core.ReminderKey
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -44,7 +47,44 @@ class MainActivity : Activity() {
 
     private var recordingId: String? = null
     private var recordingQuestionId: String? = null
-    private var lastQuestionShown: String? = null
+    private var warnedLongRecording = false
+    private var lastPrimaryTap = 0L
+
+    private var panelKey: String? = null
+    private var notice: String? = null
+    private var noticeUntil = 0L
+
+    private val autoStop = Runnable { if (recordingId != null) stopRecording() }
+    private val longWarning = Runnable {
+        if (recordingId != null) {
+            warnedLongRecording = true
+            message.text = getString(R.string.recording_warning)
+        }
+    }
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            refresh()
+            handler.postDelayed(this, 30_000)
+        }
+    }
+
+    private val syncTicker = object : Runnable {
+        override fun run() {
+            if (AppGraph.service.state().consent == ConsentStatus.ACCEPTED) {
+                AppGraph.background {
+                    AppGraph.sync.pullSettings()
+                    AppGraph.uploadAndPush()
+                    AppGraph.sync.pullVoiceNotes()
+                }
+            }
+            handler.postDelayed(this, 60_000)
+        }
+    }
+
+    private val refreshReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = refresh()
+    }
 
     private val slideshow = object : Runnable {
         private var index = 0
@@ -67,6 +107,25 @@ class MainActivity : Activity() {
             startActivity(Intent(this, ConsentActivity::class.java))
         }
         handler.postDelayed(slideshow, 8_000)
+        handler.post(ticker)
+        handler.postDelayed(syncTicker, 60_000)
+        askForMicIfNeeded()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(AlarmActions.REFRESH)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(refreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(refreshReceiver, filter)
+        }
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(refreshReceiver) }
+        super.onStop()
     }
 
     override fun onResume() {
@@ -79,8 +138,15 @@ class MainActivity : Activity() {
             AppGraph.sync.pullSettings()
             AppGraph.uploadAndPush()
             AppGraph.sync.pullVoiceNotes()
+            AppGraph.sync.pushPurge()
         }
         askForNotificationPermissionOnce()
+        askForMicIfNeeded()
+        refresh()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
         refresh()
     }
 
@@ -117,14 +183,15 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         muteButton = Button(this).apply {
-            textSize = 18f
+            textSize = 22f
             isAllCaps = false
-            minHeight = dp(56)
+            minHeight = dp(140)
+            minWidth = dp(220)
             setOnClickListener { toggleMute() }
         }
         top.addView(settings, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        top.addView(muteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(56)))
+        top.addView(muteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(140)))
         root.addView(top)
 
         photo = ImageView(this).apply {
@@ -135,24 +202,24 @@ class MainActivity : Activity() {
         root.addView(photo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         message = TextView(this).apply {
-            textSize = 24f
+            textSize = 44f
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(10))
-            setTextColor(Color.rgb(40, 40, 40))
+            setPadding(0, dp(8), 0, dp(12))
+            setTextColor(Color.rgb(20, 20, 20))
         }
         root.addView(message, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         primary = Button(this).apply {
-            textSize = 30f
+            textSize = 34f
             isAllCaps = false
-            minHeight = dp(104)
+            minHeight = dp(200)
         }
         root.addView(primary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         secondary = Button(this).apply {
-            textSize = 20f
+            textSize = 24f
             isAllCaps = false
-            minHeight = dp(64)
+            minHeight = dp(130)
             visibility = View.GONE
         }
         root.addView(secondary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -164,13 +231,16 @@ class MainActivity : Activity() {
         val state = AppGraph.service.state()
         muteButton.text = getString(if (state.muted) R.string.mute_off else R.string.mute_on)
 
+        val noticeActive = notice != null && System.currentTimeMillis() < noticeUntil
+        if (noticeActive) message.text = notice
+
         if (recordingId != null) {
             photo.visibility = View.GONE
             primary.visibility = View.VISIBLE
             primary.text = getString(R.string.stop)
-            primary.setOnClickListener { stopRecording() }
+            primary.setOnClickListener { guarded { stopRecording() } }
             secondary.visibility = View.GONE
-            message.text = getString(R.string.recording_now)
+            if (!noticeActive) message.text = getString(R.string.recording_now)
             return
         }
 
@@ -183,6 +253,15 @@ class MainActivity : Activity() {
         val zone = ZoneId.systemDefault()
         val today = now.atZone(zone).toLocalDate()
 
+        // The medicine reminder wins over the question: an unanswered question
+        // must never hide a dose.
+        val due = AppGraph.service.dueNow(AppGraph.plan(), now)
+        if (due.isNotEmpty()) {
+            val first = due.sortedBy { it.dueAt }.first()
+            showReminder(first.reminderId, first.localDate, first.shown)
+            return
+        }
+
         val prompt = AppGraph.catalog.forDate(today)
         val questionDue = ZonedDateTime.of(today, AppGraph.questionPlan().time, zone).toInstant()
         if (!state.answers.containsKey(prompt.id) && !now.isBefore(questionDue)) {
@@ -190,33 +269,26 @@ class MainActivity : Activity() {
             return
         }
 
-        val reminder = AppGraph.plan().reminders.first()
-        val due = ZonedDateTime.of(today, reminder.time, zone).toInstant()
-        val record = state.reminders[ReminderKey(reminder.id, today)]
-        if (!now.isBefore(due) && now.isBefore(due.plusSeconds(2 * 60 * 60)) &&
-            record?.doneAt == null && record?.missedAs == null
-        ) {
-            showReminder(reminder.id, today, record?.shown == true)
-            return
-        }
-
-        showPhoto(state)
+        showPhoto(state, noticeActive)
     }
 
-    private fun showPhoto(state: app.parentcare.core.State) {
+    private fun showPhoto(state: app.parentcare.core.State, noticeActive: Boolean) {
         photo.visibility = View.VISIBLE
-        primary.visibility = View.GONE
         secondary.visibility = View.GONE
-        message.text = if (state.muted) getString(R.string.muted_banner) else ""
-        val note = AppGraph.sync.latestVoiceNote()
-        if (note != null) {
+        primary.visibility = View.GONE
+        if (!noticeActive) message.text = if (state.muted) getString(R.string.muted_banner) else ""
+
+        val playing = AppGraph.sync.pendingVoiceNote()
+        if (playing != null) {
+            val id = playing.nameWithoutExtension
+            val alreadyPlayed = id in AppGraph.service.state().clipsPlayed
             primary.visibility = View.VISIBLE
-            primary.text = getString(R.string.play_message)
+            primary.text = getString(if (alreadyPlayed) R.string.replay_message else R.string.play_message)
             primary.setOnClickListener {
-                val id = AppGraph.settings.lastVoiceNoteId
-                player.play(note, onStarted = {
-                    if (id != null) AppGraph.service.markClipPlayed(id)
-                })
+                player.play(playing, onStarted = {
+                    AppGraph.service.markClipPlayed(id)
+                    AppGraph.background { AppGraph.sync.pushEvents() }
+                }, onFinished = { refresh() })
             }
         }
     }
@@ -236,29 +308,35 @@ class MainActivity : Activity() {
         photo.visibility = View.GONE
         primary.visibility = View.VISIBLE
         primary.text = getString(R.string.answer)
-        primary.setOnClickListener { startRecording(prompt.id) }
-        secondary.visibility = View.GONE
+        primary.setOnClickListener { guarded { startRecording(prompt.id) } }
+        secondary.visibility = View.VISIBLE
+        secondary.text = getString(R.string.hear_again)
+        secondary.setOnClickListener { playPrompt(prompt, markPlayed = true) }
         message.text = prompt.text
         if (muted) message.append("\n\n" + getString(R.string.muted_banner))
 
-        if (lastQuestionShown != prompt.id) {
-            lastQuestionShown = prompt.id
-            AppGraph.service.markQuestionPlayed(prompt.id)
-            if (!muted) speak(prompt)
+        val key = "q:${prompt.id}"
+        if (panelKey != key) {
+            panelKey = key
+            AppGraph.service.markQuestionShown(prompt.id)
+            if (!muted) playPrompt(prompt, markPlayed = true)
         }
     }
 
-    private fun speak(prompt: Prompt) {
+    /** Audio is attempted once per question. "Hear again" repeats it. */
+    private fun playPrompt(prompt: Prompt, markPlayed: Boolean) {
+        if (AppGraph.service.state().muted) return
         val engine = voice ?: PromptVoice(this).also { voice = it }
-        AppGraph.background {
+        AppGraph.speech {
             val file = engine.ensureFile(prompt.text, prompt.id)
             runOnUiThread {
-                if (file == null) {
-                    if (message.text.startsWith(prompt.text)) {
-                        message.append("\n\n" + getString(R.string.question_unavailable))
-                    }
-                } else if (!AppGraph.service.state().muted) {
-                    player.play(file)
+                if (file != null) {
+                    player.play(file, onStarted = {
+                        if (markPlayed) {
+                            AppGraph.service.markQuestionPlayed(prompt.id)
+                            AppGraph.background { AppGraph.sync.pushEvents() }
+                        }
+                    })
                 }
             }
         }
@@ -269,24 +347,53 @@ class MainActivity : Activity() {
         primary.visibility = View.VISIBLE
         primary.text = getString(R.string.done)
         primary.setOnClickListener {
-            AppGraph.service.markReminderDone(reminderId, date)
-            AppGraph.scheduler.cancelRepeats()
-            AppGraph.rearm()
-            AppGraph.background { AppGraph.sync.pushEvents() }
-            message.text = getString(R.string.marked_done)
-            handler.postDelayed({ refresh() }, 1_500)
+            guarded {
+                AppGraph.service.markReminderDone(reminderId, date)
+                AppGraph.scheduler.cancelRepeats()
+                getSystemService(NotificationManager::class.java).cancel(Notifications.id(reminderId))
+                AppGraph.rearm()
+                showNotice(getString(R.string.marked_done))
+                AppGraph.background { AppGraph.sync.pushEvents() }
+                handler.postDelayed({ refresh() }, 1_500)
+            }
         }
         secondary.visibility = View.GONE
-        message.text = getString(R.string.medicine_time)
-        if (!alreadyShown) AppGraph.service.markReminderShown(reminderId, date)
+        val name = reminderName(reminderId)
+        message.text = "$name\n${getString(R.string.notif_medicine_text)}"
+
+        val key = "r:$reminderId:$date"
+        if (panelKey != key) {
+            panelKey = key
+            if (!alreadyShown) AppGraph.service.markReminderShown(reminderId, date)
+        }
+    }
+
+    private fun reminderName(reminderId: String): String {
+        val label = AppGraph.plan().reminders.firstOrNull { it.id == reminderId }?.label ?: reminderId
+        val resId = resources.getIdentifier(label, "string", packageName)
+        return if (resId != 0) getString(resId) else label
     }
 
     // ---- actions ------------------------------------------------------------
 
+    private fun guarded(block: () -> Unit) {
+        val now = System.currentTimeMillis()
+        if (now - lastPrimaryTap < 700) return // tremor double taps
+        lastPrimaryTap = now
+        block()
+    }
+
+    private fun showNotice(text: String, millis: Long = 5_000) {
+        notice = text
+        noticeUntil = System.currentTimeMillis() + millis
+        message.text = text
+    }
+
     private fun toggleMute() {
         val state = AppGraph.service.state()
         AppGraph.service.setMuted(!state.muted)
-        if (!state.muted) player.stop() // muting now
+        if (!state.muted) player.stop()
+        notice = null
         refresh()
         AppGraph.background { AppGraph.sync.pushEvents() }
     }
@@ -311,9 +418,11 @@ class MainActivity : Activity() {
         }
         recordingId = id
         recordingQuestionId = questionId
-        message.text = getString(R.string.recording_now)
+        warnedLongRecording = false
+        notice = null
+        handler.postDelayed(autoStop, 300_000)
+        handler.postDelayed(longWarning, 270_000)
         refresh()
-        handler.postDelayed({ if (recordingId != null) stopRecording() }, 120_000)
     }
 
     private fun stopRecording() {
@@ -321,22 +430,40 @@ class MainActivity : Activity() {
         val questionId = recordingQuestionId
         recordingId = null
         recordingQuestionId = null
+        handler.removeCallbacks(autoStop)
+        handler.removeCallbacks(longWarning)
+
         val recording = recorder.stop()
         if (recording == null || questionId == null) {
-            message.text = getString(R.string.record_failed)
+            showNotice(getString(R.string.record_failed))
             refresh()
             return
         }
-        val kept = AppGraph.service.finishAnswer(questionId, id, recording.file.name)
+        val kept = try {
+            AppGraph.service.finishAnswer(questionId, id, recording.file.name)
+        } catch (_: Throwable) {
+            // The log could not be written (for example, storage full). Keep the
+            // audio; startup recovery will try to attach it again.
+            showNotice(getString(R.string.storage_failed))
+            refresh()
+            return
+        }
         if (!kept) {
             AppGraph.files.delete(recording.file.name)
-            message.text = getString(R.string.save_failed)
+            showNotice(getString(R.string.save_failed))
             refresh()
             return
         }
-        message.text = getString(R.string.saved)
+        showNotice(getString(R.string.saved_plain))
         AppGraph.background { AppGraph.uploadAndPush() }
         refresh()
+    }
+
+    private fun askForMicIfNeeded() {
+        if (AppGraph.service.state().consent != ConsentStatus.ACCEPTED) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+        }
     }
 
     private fun askForNotificationPermissionOnce() {

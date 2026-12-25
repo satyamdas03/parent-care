@@ -23,12 +23,16 @@ class ParentCareApp : Application() {
         super.onCreate()
         AppGraph.init(this)
         Notifications.ensureChannels(this)
-        AppGraph.executor.execute {
+        AppGraph.service.startIfNeeded()
+        runCatching { AppGraph.recoverOrphans() }
+        runCatching { AppGraph.service.retryPendingDeletes(AppGraph.files) }
+        AppGraph.background {
             runCatching {
                 AppGraph.sync.bootstrapIfNeeded()
                 AppGraph.sync.pullSettings()
                 AppGraph.sync.pushEvents()
                 AppGraph.sync.pullVoiceNotes()
+                AppGraph.sync.pushPurge()
             }
         }
     }
@@ -70,6 +74,18 @@ class LocalSettings(private val context: Context) {
         get() = prefs.getLong("lastVoiceNoteAt", 0L)
         set(value) { prefs.edit().putLong("lastVoiceNoteAt", value).apply() }
 
+    var pairingCode: String?
+        get() = prefs.getString("pairingCode", null)
+        set(value) { prefs.edit().putString("pairingCode", value).apply() }
+
+    var lastPushedIndex: Int
+        get() = prefs.getInt("lastPushedIndex", 0)
+        set(value) { prefs.edit().putInt("lastPushedIndex", value).apply() }
+
+    var pendingPurge: Boolean
+        get() = prefs.getBoolean("pendingPurge", false)
+        set(value) { prefs.edit().putBoolean("pendingPurge", value).apply() }
+
     fun plan(): ReminderPlan =
         ReminderPlan(listOf(Reminder("medicine_morning", "medicine_morning", reminderTime)))
 
@@ -103,6 +119,8 @@ class RecordingFilesImpl(context: Context) : RecordingFiles {
 object AppGraph {
     private lateinit var app: Context
     val executor = Executors.newSingleThreadExecutor()
+    /** Speech synthesis must not queue behind network timeouts. */
+    val speechExecutor = Executors.newSingleThreadExecutor()
 
     fun init(context: Context) { app = context.applicationContext }
     val context: Context get() = app
@@ -134,6 +152,10 @@ object AppGraph {
         executor.execute { runCatching(block) }
     }
 
+    fun speech(block: () -> Unit) {
+        speechExecutor.execute { runCatching(block) }
+    }
+
     /**
      * A recording can outlive the process that started it. At startup, any
      * pending file with no outbox entry is attached to its question instead of
@@ -148,7 +170,11 @@ object AppGraph {
             if (state.outbox.containsKey(id)) continue
             val sidecar = files.sidecar(id)
             val questionId = runCatching { sidecar.readText().trim() }.getOrNull()
-            val recordedAt = java.time.Instant.ofEpochMilli(file.lastModified())
+            // Start time, not end time: a mute pressed while recording must not
+            // retroactively forbid an answer that had already begun.
+            val recordedAt = java.time.Instant.ofEpochMilli(
+                if (sidecar.exists()) sidecar.lastModified() else file.lastModified(),
+            )
             val withdrawn = state.consent == ConsentStatus.WITHDRAWN
             val mutedAfterRecording = state.mutedAt?.let { recordedAt.isBefore(it) } ?: true
             when {

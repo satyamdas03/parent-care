@@ -1,8 +1,10 @@
 package app.parentcare.tablet
 
 import android.content.Context
+import app.parentcare.core.ConsentStatus
 import app.parentcare.core.Event
 import app.parentcare.core.EventStore
+import app.parentcare.core.EventType
 import app.parentcare.core.OutboxEntry
 import app.parentcare.core.ParentCareService
 import app.parentcare.core.UploadResult
@@ -24,7 +26,11 @@ class HttpUploader(
     override fun upload(entry: OutboxEntry): UploadResult {
         val token = deviceToken ?: return UploadResult.Failure("not registered")
         val source = files.pendingFile(entry.fileName)
-        if (!source.exists()) return UploadResult.Failure("missing file")
+        if (!source.exists()) {
+            // A previous attempt may have uploaded and moved it before the crash.
+            if (File(files.sent, entry.fileName).exists()) return UploadResult.Success
+            return UploadResult.Failure("missing file")
+        }
         val connection = try {
             (URL("$baseUrl/api/recordings/${entry.recordingId}").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -46,7 +52,6 @@ class HttpUploader(
             if (code in 200..299) {
                 source.copyTo(File(files.sent, entry.fileName), overwrite = true)
                 source.delete()
-                files.sidecar(entry.recordingId.removeSuffix(".aac")).delete()
                 UploadResult.Success
             } else {
                 UploadResult.Failure("HTTP $code")
@@ -71,25 +76,74 @@ class Sync(
 ) {
     private val base = BuildConfig.SERVER_URL.trimEnd('/')
 
+    /**
+     * A one-time pairing code, not an open door. The server may still accept the
+     * local development code; see server/README.md. The family token never
+     * reaches the tablet.
+     */
     fun bootstrapIfNeeded(): Boolean {
         if (settings.deviceToken != null) return true
-        val (code, body) = request("POST", "/api/bootstrap", "{}", null) ?: return false
-        if (code !in 200..299) return false
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return false
+        val code = settings.pairingCode ?: "PILOT"
+        val body = JSONObject().put("pairingCode", code).toString()
+        val (status, response) = request("POST", "/api/bootstrap", body, null, code) ?: return false
+        if (status !in 200..299) return false
+        val json = runCatching { JSONObject(response) }.getOrNull() ?: return false
         settings.deviceToken = json.optString("deviceToken").takeIf { it.isNotBlank() }
-        settings.familyToken = json.optString("familyToken").takeIf { it.isNotBlank() }
+        if (json.optString("reminderTime").isNotBlank()) {
+            runCatching { LocalTime.parse(json.optString("reminderTime")) }
+                .getOrNull()?.let { settings.reminderTime = it }
+        }
+        if (json.optString("questionTime").isNotBlank()) {
+            runCatching { LocalTime.parse(json.optString("questionTime")) }
+                .getOrNull()?.let { settings.questionTime = it }
+        }
         return settings.deviceToken != null
     }
 
+    /**
+     * Nothing leaves the tablet before consent. After withdrawal, only the
+     * withdrawal and the deletions go out.
+     */
     fun pushEvents(): Boolean {
         val token = settings.deviceToken ?: return false
-        val events = store.readAll()
-        if (events.isEmpty()) return true
+        val all = store.readAll()
+        if (all.isEmpty()) return true
+        val consent = service.state().consent
+        if (consent == ConsentStatus.NOT_ACCEPTED) return true
+        val start = settings.lastPushedIndex.coerceIn(0, all.size)
+        val sendable = all.drop(start).filter { event ->
+            when (consent) {
+                ConsentStatus.ACCEPTED -> true
+                ConsentStatus.WITHDRAWN ->
+                    event.type == EventType.CONSENT_WITHDRAWN || event.type == EventType.RECORDING_DELETED
+                ConsentStatus.NOT_ACCEPTED -> false
+            }
+        }
+        if (sendable.isEmpty()) {
+            settings.lastPushedIndex = all.size
+            return true
+        }
         val array = JSONArray()
-        for (event in events) array.put(eventJson(event))
+        for (event in sendable) array.put(eventJson(event))
         val body = JSONObject().put("events", array).toString()
         val (code, _) = request("POST", "/api/events", body, token) ?: return false
-        return code in 200..299
+        if (code in 200..299) {
+            settings.lastPushedIndex = all.size
+            return true
+        }
+        return false
+    }
+
+    /** Ask the server to erase this home's recordings; retried until it says yes. */
+    fun pushPurge(): Boolean {
+        if (!settings.pendingPurge) return true
+        val token = settings.deviceToken ?: return false
+        val (code, _) = request("POST", "/api/purge", "{}", token) ?: return false
+        if (code in 200..299) {
+            settings.pendingPurge = false
+            return true
+        }
+        return false
     }
 
     fun pullSettings(): Boolean {
@@ -105,31 +159,31 @@ class Sync(
         return true
     }
 
+    /** Downloads every note the server lists; the tablet decides what is unplayed. */
     fun pullVoiceNotes(): Boolean {
         val token = settings.deviceToken ?: return false
         val (code, body) = request("GET", "/api/voice-notes", null, token) ?: return false
         if (code !in 200..299) return false
         val notes = runCatching { JSONObject(body).optJSONArray("notes") }.getOrNull() ?: return false
-        var newest: JSONObject? = null
         for (i in 0 until notes.length()) {
             val note = notes.optJSONObject(i) ?: continue
-            if (newest == null || note.optString("recordedAt") > newest.optString("recordedAt")) newest = note
-        }
-        val note = newest ?: return true
-        val id = note.optString("id").takeIf { it.isNotBlank() } ?: return true
-        if (id == settings.lastVoiceNoteId && voiceFile(id).exists()) return true
-        val file = downloadVoiceNote(id) ?: return false
-        if (file.length() > 0) {
-            settings.lastVoiceNoteId = id
-            settings.lastVoiceNoteAt = file.lastModified()
+            val id = note.optString("id").takeIf { it.isNotBlank() } ?: continue
+            if (voiceFile(id).exists()) continue
+            downloadVoiceNote(id)
         }
         return true
     }
 
-    fun latestVoiceNote(): File? {
-        val id = settings.lastVoiceNoteId ?: return null
-        return voiceFile(id).takeIf { it.exists() && it.length() > 0 }
+    /** Oldest unplayed note; when every note has been played, the newest for a replay. */
+    fun pendingVoiceNote(): File? {
+        val files = voiceDir().listFiles { f -> f.extension == "aac" }
+            ?.sortedBy { it.lastModified() } ?: return null
+        if (files.isEmpty()) return null
+        val played = service.state().clipsPlayed
+        return files.firstOrNull { it.nameWithoutExtension !in played } ?: files.last()
     }
+
+    fun latestVoiceNote(): File? = pendingVoiceNote()
 
     private fun voiceFile(id: String): File = File(voiceDir(), "$id.aac")
 
@@ -151,7 +205,7 @@ class Sync(
             if (connection.responseCode !in 200..299) return null
             val target = voiceFile(id)
             connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
-            target
+            target.takeIf { it.length() > 0 }
         } catch (_: Throwable) {
             null
         } finally {
@@ -174,12 +228,14 @@ class Sync(
         path: String,
         body: String?,
         token: String?,
+        pairingCode: String? = null,
     ): Pair<Int, String>? = try {
         val connection = (URL("$base$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 8_000
             readTimeout = 20_000
             token?.let { setRequestProperty("Authorization", "Bearer $it") }
+            pairingCode?.let { setRequestProperty("X-Pairing-Code", it) }
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")

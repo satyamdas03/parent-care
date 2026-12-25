@@ -36,7 +36,8 @@
 
     <!-- Settings -->
     <string name="counts_title">Today\'s facts</string>
-    <string name="count_questions_played">Questions played</string>
+    <string name="count_questions_played">Questions played aloud</string>
+    <string name="count_questions_shown">Questions shown as text</string>
     <string name="count_questions_answered">Questions answered</string>
     <string name="count_clips_played">Family messages played</string>
     <string name="count_reminders_shown">Reminders shown</string>
@@ -52,6 +53,23 @@
     <string name="settings_saved">Saved. Alarms set again.</string>
     <string name="settings_bad_time">Use 24-hour HH:MM, for example 09:00.</string>
     <string name="close">Close</string>
+    <string name="hear_again">Hear again</string>
+    <string name="recording_warning">Almost five minutes. Tap Stop when you are done.</string>
+    <string name="saved_plain">Saved. Your family will hear this.</string>
+    <string name="consent_accepted_label">accepted</string>
+    <string name="consent_withdrawn_label">withdrawn</string>
+    <string name="consent_not_accepted_label">not accepted</string>
+    <string name="confirm_withdraw_title">Withdraw consent?</string>
+    <string name="confirm_withdraw_message">Recording stops and every recording on this tablet is deleted. This cannot be undone.</string>
+    <string name="confirm_delete_title">Delete all recordings?</string>
+    <string name="confirm_delete_message">Every recording waiting to be sent, and every copy already sent, is deleted from this tablet.</string>
+    <string name="confirm_yes">Yes, delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="pairing_code">Pairing code</string>
+    <string name="pair_now">Pair now</string>
+    <string name="paired">Paired with the family page.</string>
+    <string name="pair_failed">Could not pair. Check the code and the server.</string>
+    <string name="replay_message">Play again</string>
     <string name="testing_title">Testing only</string>
     <string name="simulate_clip">Count a family message as played</string>
     <string name="sync_now">Send and fetch now</string>
@@ -59,8 +77,11 @@
     <string name="sync_failed">Sync failed. Will retry.</string>
 
     <!-- Notifications -->
+    <string name="medicine_morning">Morning medicine (PLACEHOLDER name)</string>
     <string name="notif_channel_medicine">Medicine reminders</string>
+    <string name="notif_channel_medicine_silent">Medicine reminders (silent while muted)</string>
     <string name="notif_channel_question">Daily question</string>
+    <string name="notif_channel_question_silent">Daily question (silent while muted)</string>
     <string name="notif_medicine_title">Medicine time</string>
     <string name="notif_medicine_text">Tap Done after you take it.</string>
     <string name="notif_done">Done</string>

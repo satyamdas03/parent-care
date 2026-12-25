@@ -1,6 +1,7 @@
 package app.parentcare.tablet
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
@@ -20,6 +21,7 @@ class SettingsActivity : Activity() {
     private lateinit var countsBox: LinearLayout
     private lateinit var reminderInput: EditText
     private lateinit var questionInput: EditText
+    private lateinit var pairingInput: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,25 +43,59 @@ class SettingsActivity : Activity() {
         root.addView(questionInput)
 
         root.addView(button(getString(R.string.save_settings)) { saveTimes() })
+
+        root.addView(heading(getString(R.string.pairing_code)))
+        pairingInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            textSize = 22f
+            setSingleLine(true)
+            setText(AppGraph.settings.pairingCode ?: "")
+        }
+        root.addView(pairingInput)
+        root.addView(button(getString(R.string.pair_now)) {
+            AppGraph.settings.pairingCode = pairingInput.text.toString().trim()
+            AppGraph.settings.deviceToken = null
+            AppGraph.background {
+                val ok = AppGraph.sync.bootstrapIfNeeded() && AppGraph.sync.pullSettings()
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (ok) R.string.paired else R.string.pair_failed,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        })
+
         root.addView(button(getString(R.string.withdraw)) {
-            AppGraph.service.withdrawConsent(AppGraph.files)
-            Toast.makeText(this, R.string.consent_withdrawn, Toast.LENGTH_LONG).show()
-            renderCounts()
-            AppGraph.rearm()
-            AppGraph.background { AppGraph.sync.pushEvents() }
+            confirm(R.string.confirm_withdraw_title, R.string.confirm_withdraw_message) {
+                AppGraph.service.withdrawConsent(AppGraph.files)
+                AppGraph.settings.pendingPurge = true
+                Toast.makeText(this, R.string.consent_withdrawn, Toast.LENGTH_LONG).show()
+                renderCounts()
+                AppGraph.rearm()
+                AppGraph.background {
+                    AppGraph.sync.pushEvents()
+                    AppGraph.sync.pushPurge()
+                }
+            }
         })
         root.addView(button(getString(R.string.delete_all)) {
-            for (entry in AppGraph.service.state().outbox.values) {
-                AppGraph.service.deleteRecording(entry.recordingId, AppGraph.files)
+            confirm(R.string.confirm_delete_title, R.string.confirm_delete_message) {
+                for (entry in AppGraph.service.state().outbox.values) {
+                    AppGraph.service.deleteRecording(entry.recordingId, AppGraph.files)
+                }
+                renderCounts()
             }
-            renderCounts()
         })
 
         root.addView(heading(getString(R.string.testing_title)))
-        root.addView(button(getString(R.string.simulate_clip)) {
-            AppGraph.service.markClipPlayed("test-${Instant.now().epochSecond}")
-            renderCounts()
-        })
+        if (BuildConfig.DEBUG) {
+            root.addView(button(getString(R.string.simulate_clip)) {
+                AppGraph.service.markClipPlayed("test-${Instant.now().epochSecond}")
+                renderCounts()
+            })
+        }
         root.addView(button(getString(R.string.sync_now)) {
             Toast.makeText(this, R.string.sync_done, Toast.LENGTH_SHORT).show()
             AppGraph.background {
@@ -87,6 +123,7 @@ class SettingsActivity : Activity() {
         val counts = state.counts()
         countsBox.removeAllViews()
         countsBox.addView(row(getString(R.string.count_questions_played), counts.questionsPlayed))
+        countsBox.addView(row(getString(R.string.count_questions_shown), counts.questionsShown))
         countsBox.addView(row(getString(R.string.count_questions_answered), counts.questionsAnswered))
         countsBox.addView(row(getString(R.string.count_clips_played), counts.clipsPlayed))
         countsBox.addView(row(getString(R.string.count_reminders_shown), counts.remindersShown))
@@ -95,11 +132,20 @@ class SettingsActivity : Activity() {
         countsBox.addView(row(getString(R.string.count_reminders_no_response), counts.remindersNoResponse))
         countsBox.addView(row(getString(R.string.count_uploads_pending), counts.uploadsPending))
         val consent = when (state.consent) {
-            ConsentStatus.ACCEPTED -> "accepted"
-            ConsentStatus.WITHDRAWN -> "withdrawn"
-            ConsentStatus.NOT_ACCEPTED -> "not accepted"
+            ConsentStatus.ACCEPTED -> getString(R.string.consent_accepted_label)
+            ConsentStatus.WITHDRAWN -> getString(R.string.consent_withdrawn_label)
+            ConsentStatus.NOT_ACCEPTED -> getString(R.string.consent_not_accepted_label)
         }
         countsBox.addView(row("Consent", consent))
+    }
+
+    private fun confirm(title: Int, message: Int, action: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.confirm_yes) { _, _ -> action() }
+            .show()
     }
 
     private fun saveTimes() {

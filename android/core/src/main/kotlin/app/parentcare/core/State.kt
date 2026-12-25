@@ -35,6 +35,7 @@ data class OutboxEntry(
 
 data class Counts(
     val questionsPlayed: Int,
+    val questionsShown: Int,
     val questionsAnswered: Int,
     val clipsPlayed: Int,
     val remindersShown: Int,
@@ -47,8 +48,15 @@ data class Counts(
 data class State(
     val consent: ConsentStatus = ConsentStatus.NOT_ACCEPTED,
     val muted: Boolean = false,
+    /** When mute was switched on, so an orphan recording made before it is kept. */
+    val mutedAt: Instant? = null,
+    /** First launch. Nothing before this can be a missed dose. */
+    val startedAt: Instant? = null,
+    /** The last time consent was granted. Only recordings made after this may upload. */
+    val consentSince: Instant? = null,
     val reminders: Map<ReminderKey, ReminderRecord> = emptyMap(),
     val questionsPlayed: Set<String> = emptySet(),
+    val questionsShown: Set<String> = emptySet(),
     val answers: Map<String, String> = emptyMap(),
     val outbox: Map<String, OutboxEntry> = emptyMap(),
     val clipsPlayed: Set<String> = emptySet(),
@@ -58,12 +66,13 @@ data class State(
 
     fun counts(): Counts = Counts(
         questionsPlayed = questionsPlayed.size,
+        questionsShown = questionsShown.size,
         questionsAnswered = answers.size,
         clipsPlayed = clipsPlayed.size,
         remindersShown = reminders.values.count { it.shown },
         remindersDone = reminders.values.count { it.doneAt != null },
-        remindersMissedUnshown = reminders.values.count { it.missedAs == MissedAs.UNSHOWN },
-        remindersNoResponse = reminders.values.count { it.missedAs == MissedAs.NO_RESPONSE },
+        remindersMissedUnshown = reminders.values.count { it.missedAs == MissedAs.UNSHOWN && it.doneAt == null },
+        remindersNoResponse = reminders.values.count { it.missedAs == MissedAs.NO_RESPONSE && it.doneAt == null },
         uploadsPending = outbox.values.count { it.status == OutboxStatus.QUEUED },
     )
 }
@@ -81,13 +90,17 @@ fun reduce(state: State, event: Event): State {
         return state.copy(reminders = state.reminders + (k to change(current)))
     }
     return when (event.type) {
-        EventType.CONSENT_ACCEPTED -> state.copy(consent = ConsentStatus.ACCEPTED)
+        EventType.STARTED -> if (state.startedAt == null) state.copy(startedAt = event.at) else state
+        EventType.CONSENT_ACCEPTED -> state.copy(
+            consent = ConsentStatus.ACCEPTED,
+            consentSince = event.at,
+        )
         EventType.CONSENT_WITHDRAWN -> state.copy(consent = ConsentStatus.WITHDRAWN)
-        EventType.MUTED -> state.copy(muted = true)
-        EventType.UNMUTED -> state.copy(muted = false)
+        EventType.MUTED -> state.copy(muted = true, mutedAt = event.at)
+        EventType.UNMUTED -> state.copy(muted = false, mutedAt = null)
         EventType.REMINDER_SHOWN -> key()?.let { record(it) { r -> r.copy(shown = true) } } ?: state
         EventType.REMINDER_DONE -> key()?.let {
-            record(it) { r -> r.copy(shown = true, doneAt = event.at) }
+            record(it) { r -> if (r.doneAt != null) r else r.copy(shown = true, doneAt = event.at) }
         } ?: state
         EventType.REMINDER_MISSED_UNSHOWN -> key()?.let {
             record(it) { r -> r.copy(missedAs = MissedAs.UNSHOWN) }
@@ -96,6 +109,7 @@ fun reduce(state: State, event: Event): State {
             record(it) { r -> r.copy(shown = true, missedAs = MissedAs.NO_RESPONSE) }
         } ?: state
         EventType.QUESTION_PLAYED -> state.copy(questionsPlayed = state.questionsPlayed + (event.fields[Keys.QUESTION_ID] ?: return state))
+        EventType.QUESTION_SHOWN -> state.copy(questionsShown = state.questionsShown + (event.fields[Keys.QUESTION_ID] ?: return state))
         EventType.CLIP_PLAYED -> state.copy(clipsPlayed = state.clipsPlayed + (event.fields[Keys.CLIP_ID] ?: return state))
         EventType.RECORDING_QUEUED -> {
             val id = event.fields[Keys.RECORDING_ID] ?: return state
@@ -114,6 +128,7 @@ fun reduce(state: State, event: Event): State {
         EventType.RECORDING_UPLOADED -> {
             val id = event.fields[Keys.RECORDING_ID] ?: return state
             val entry = state.outbox[id] ?: return state
+            if (entry.status == OutboxStatus.DELETED) return state // a late ack must not revive it
             state.copy(outbox = state.outbox + (id to entry.copy(status = OutboxStatus.UPLOADED)))
         }
         EventType.RECORDING_FAILED -> {

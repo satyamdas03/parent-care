@@ -6,11 +6,23 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import app.parentcare.core.Keys
-import app.parentcare.core.MissedAs
 import app.parentcare.core.ReminderKey
 import java.time.LocalDate
 
 private const val TAG = "ParentCare"
+
+private fun sendRefresh(context: Context) {
+    context.sendBroadcast(
+        Intent(AlarmActions.REFRESH).setPackage(context.packageName),
+    )
+}
+
+private fun reminderTitle(context: Context, reminderId: String): String {
+    val reminder = AppGraph.plan().reminders.firstOrNull { it.id == reminderId }
+    val label = reminder?.label ?: reminderId
+    val resId = context.resources.getIdentifier(label, "string", context.packageName)
+    return if (resId != 0) context.getString(resId) else label
+}
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -39,16 +51,27 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             AlarmActions.QUESTION -> {
                 val manager = context.getSystemService(NotificationManager::class.java)
-                manager.notify(2, Notifications.question(context))
+                manager.notify(2, Notifications.question(context, service.state().muted))
             }
         }
+        // A running frame must repaint: no activity lifecycle event follows an alarm.
+        sendRefresh(context)
         AppGraph.rearm()
         AppGraph.background { AppGraph.sync.pushEvents() }
     }
 
     private fun postMedicine(context: Context, reminderId: String, date: LocalDate) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.notify(Notifications.id(reminderId), Notifications.medicine(context, reminderId, date))
+        manager.notify(
+            Notifications.id(reminderId),
+            Notifications.medicine(
+                context,
+                reminderTitle(context, reminderId),
+                reminderId,
+                date,
+                AppGraph.service.state().muted,
+            ),
+        )
     }
 }
 
@@ -60,6 +83,7 @@ class DoneReceiver : BroadcastReceiver() {
         context.getSystemService(NotificationManager::class.java).cancel(Notifications.id(reminderId))
         AppGraph.scheduler.cancelRepeats()
         AppGraph.rearm()
+        sendRefresh(context)
         AppGraph.background { AppGraph.sync.pushEvents() }
         Log.i(TAG, "done pressed for $reminderId $date")
     }
@@ -68,9 +92,12 @@ class DoneReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Log.i(TAG, "boot/update received: ${intent.action}")
+        runCatching { AppGraph.service.startIfNeeded() }
         runCatching { AppGraph.recoverOrphans() }
+        runCatching { AppGraph.service.retryPendingDeletes(AppGraph.files) }
         runCatching { AppGraph.service.reconcile(AppGraph.plan()) }
         AppGraph.rearm()
+        sendRefresh(context)
         AppGraph.background { AppGraph.sync.pushEvents() }
     }
 }
@@ -80,5 +107,6 @@ class TimeChangeReceiver : BroadcastReceiver() {
         Log.i(TAG, "time changed: ${intent.action}")
         runCatching { AppGraph.service.reconcile(AppGraph.plan()) }
         AppGraph.rearm()
+        sendRefresh(context)
     }
 }

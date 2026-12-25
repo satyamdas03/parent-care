@@ -3,6 +3,7 @@ package app.parentcare.core
 import java.time.Instant
 
 enum class EventType {
+    STARTED,
     CONSENT_ACCEPTED,
     CONSENT_WITHDRAWN,
     MUTED,
@@ -14,6 +15,8 @@ enum class EventType {
     /** It was shown and the parent did not press Done. */
     REMINDER_NO_RESPONSE,
     QUESTION_PLAYED,
+    /** The question was shown as text but no audio played. */
+    QUESTION_SHOWN,
     CLIP_PLAYED,
     RECORDING_QUEUED,
     RECORDING_UPLOADED,

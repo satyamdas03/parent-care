@@ -38,7 +38,8 @@ class FileEventStore(private val file: File) : EventStore {
         return file.readLines(Charsets.UTF_8).mapNotNull(EventCodec::decode)
     }
 
-    /** Drop a final line with no newline: it was never committed. */
+    /** A final line with no newline is kept if it decodes whole (a crash after
+     *  the write but before the newline); otherwise it was torn and is dropped. */
     private fun repairTail() {
         if (!file.exists() || file.length() == 0L) return
         RandomAccessFile(file, "rw").use { raf ->
@@ -46,13 +47,22 @@ class FileEventStore(private val file: File) : EventStore {
             var pos = length - 1
             while (pos >= 0) {
                 raf.seek(pos)
-                if (raf.readByte().toInt() == '\n'.code) {
-                    if (pos != length - 1) raf.setLength(pos + 1)
-                    return
-                }
+                if (raf.readByte().toInt() == '\n'.code) break
                 pos--
             }
-            raf.setLength(0)
+            val tailStart = pos + 1
+            val tailLength = (length - tailStart).toInt()
+            if (tailLength == 0) return
+            val tail = ByteArray(tailLength)
+            raf.seek(tailStart)
+            raf.readFully(tail)
+            val text = String(tail, Charsets.UTF_8)
+            if (EventCodec.decode(text) != null) {
+                raf.seek(length)
+                raf.write('\n'.code)
+            } else {
+                raf.setLength(tailStart)
+            }
         }
     }
 }

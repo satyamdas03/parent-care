@@ -71,6 +71,7 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
+- Fixed the review findings in both core and app: withdrawal now deletes sent copies and blocks any upload after it, a late upload ack cannot revive a deleted recording, a dose before first launch is never reported as missed, Done after "no response" counts once as done, the first Done timestamp is kept, recovery is judged by the permission at recording start, carriage returns survive the log, a complete tail without a newline is kept, and `dueNow` answers what should be on screen after a late boot. The app also repaints on a timer and on alarm broadcasts, repeats are no longer cancelled by a re-arm, and there are three sounds per dose at most. 63 JVM tests pass.
 - Added the Android app in `android/app`: consent screen, photo frame with placeholder images, spoken daily question from the device's own voice, answer recording only on a button press, medicine reminder with Done in the notification and on screen, mute, counts, and settings. Alarms use `setAlarmClock`, re-arm after boot, time change and app update. `assembleDebug` succeeds and produces a 927 KB APK. Not yet run on a device.
 - Added the offline rules in `android/core`: append-only event log with a tail repair and checksum, schedule maths, consent and mute, missed reminders split into "tablet was off" and "shown, no response", the recording gate and the upload outbox. 50 JVM tests pass.
 - Added `docs/design.md` (scope, the event log, alarm and consent decisions, failure table) and `docs/plan.md` (test-first tasks from toolchain to screens).
@@ -131,6 +132,7 @@ android/core/src/main/kotlin/app/parentcare/core/Schedule.kt
 android/core/src/main/kotlin/app/parentcare/core/State.kt
 android/core/src/test/kotlin/app/parentcare/core/EventLogTest.kt
 android/core/src/test/kotlin/app/parentcare/core/ReminderLifecycleTest.kt
+android/core/src/test/kotlin/app/parentcare/core/ReviewFixesTest.kt
 android/core/src/test/kotlin/app/parentcare/core/ScheduleTest.kt
 android/core/src/test/kotlin/app/parentcare/core/ServiceTest.kt
 android/core/src/test/kotlin/app/parentcare/core/StateTest.kt

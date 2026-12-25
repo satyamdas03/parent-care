@@ -13,35 +13,53 @@ import java.time.LocalDate
 
 object Notifications {
     const val CHANNEL_MEDICINE = "medicine"
+    const val CHANNEL_MEDICINE_SILENT = "medicine_silent"
     const val CHANNEL_QUESTION = "question"
+    const val CHANNEL_QUESTION_SILENT = "question_silent"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val audio = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        val medicine = NotificationChannel(
-            CHANNEL_MEDICINE,
-            context.getString(R.string.notif_channel_medicine),
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = context.getString(R.string.notif_channel_medicine)
-            enableVibration(true)
-            setSound(sound, audio)
-            setBypassDnd(false)
-        }
-        val question = NotificationChannel(
-            CHANNEL_QUESTION,
-            context.getString(R.string.notif_channel_question),
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = context.getString(R.string.notif_channel_question)
-            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), audio)
-        }
-        manager.createNotificationChannel(medicine)
-        manager.createNotificationChannel(question)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_MEDICINE,
+                context.getString(R.string.notif_channel_medicine),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                enableVibration(true)
+                setSound(alarmSound, audio)
+            },
+        )
+        // The parent pressed mute: the reminder still appears, silently.
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_MEDICINE_SILENT,
+                context.getString(R.string.notif_channel_medicine_silent),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                enableVibration(false)
+                setSound(null, null)
+            },
+        )
+        val noticeSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_QUESTION,
+                context.getString(R.string.notif_channel_question),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setSound(noticeSound, audio) },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_QUESTION_SILENT,
+                context.getString(R.string.notif_channel_question_silent),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setSound(null, null) },
+        )
     }
 
     fun enabled(context: Context): Boolean =
@@ -53,7 +71,13 @@ object Notifications {
         return 1000 + hash % 1000
     }
 
-    fun medicine(context: Context, reminderId: String, localDate: LocalDate): Notification {
+    fun medicine(
+        context: Context,
+        title: String,
+        reminderId: String,
+        localDate: LocalDate,
+        silent: Boolean,
+    ): Notification {
         val done = PendingIntent.getBroadcast(
             context,
             id(reminderId) * 10 + 1,
@@ -63,9 +87,10 @@ object Notifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val open = openIntent(context, id(reminderId) * 10 + 2)
-        return Notification.Builder(context, CHANNEL_MEDICINE)
+        val channel = if (silent) CHANNEL_MEDICINE_SILENT else CHANNEL_MEDICINE
+        return Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(context.getString(R.string.notif_medicine_title))
+            .setContentTitle(title)
             .setContentText(context.getString(R.string.notif_medicine_text))
             .setCategory(Notification.CATEGORY_ALARM)
             .setPriority(Notification.PRIORITY_HIGH)
@@ -78,9 +103,10 @@ object Notifications {
             .build()
     }
 
-    fun question(context: Context): Notification {
+    fun question(context: Context, silent: Boolean): Notification {
         val open = openIntent(context, 1900)
-        return Notification.Builder(context, CHANNEL_QUESTION)
+        val channel = if (silent) CHANNEL_QUESTION_SILENT else CHANNEL_QUESTION
+        return Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(context.getString(R.string.notif_question_title))
             .setContentText(context.getString(R.string.notif_question_text))

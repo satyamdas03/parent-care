@@ -15,12 +15,13 @@ import java.util.concurrent.TimeUnit
  * the engine or the language is missing; the caller then shows text.
  */
 class PromptVoice(context: Context) {
+    private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
     private val ready = CountDownLatch(1)
     private var languageOk = false
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
+        tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val result = tts?.setLanguage(Locale.forLanguageTag(languageTag))
                 languageOk = result != TextToSpeech.LANG_MISSING_DATA &&
@@ -33,15 +34,30 @@ class PromptVoice(context: Context) {
     private val languageTag: String
         get() = if (AppGraph.settings.promptLanguage == "hi") "hi-IN" else "en-IN"
 
+    /**
+     * Priority: a stored recording for this prompt, then the cached rendering,
+     * then the device's own TTS. A child's recorded voice wins when it exists.
+     */
     fun ensureFile(text: String, key: String): File? {
-        if (!ready.await(15, TimeUnit.SECONDS)) return null
-        val engine = tts ?: return null
-        if (!languageOk) return null
-        val dir = File(AppGraph.context.filesDir, "prompts/${AppGraph.settings.promptLanguage}")
+        val language = AppGraph.settings.promptLanguage
+        val dir = File(appContext.filesDir, "prompts/$language")
         dir.mkdirs()
         val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val file = File(dir, "$safe.wav")
         if (file.exists() && file.length() > 0) return file
+
+        val base = key.substringAfterLast('#', key)
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        runCatching {
+            appContext.assets.open("prompts/$language/audio/$base.wav").use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+        }
+        if (file.exists() && file.length() > 0) return file
+
+        if (!ready.await(15, TimeUnit.SECONDS)) return null
+        val engine = tts ?: return null
+        if (!languageOk) return null
         val done = CountDownLatch(1)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
