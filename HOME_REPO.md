@@ -4,9 +4,9 @@ The one page to read before working on this repo. It says what we are building, 
 
 ## Current status
 
-**Phase:** building stage 1. The design and the implementation plan are committed; app code is being written.
+**Phase:** building stage 1. The core rules are tested and the Android app builds. The local server and the children's page are next.
 
-**In the repo today:** this page, the README, the checks that keep this page current, the design and plan under `docs/`, and the offline rules in `android/core` with 50 passing JVM tests. The Android app is being added.
+**In the repo today:** this page, the README, the checks that keep this page current, the design and plan under `docs/`, the offline rules in `android/core` with 50 passing JVM tests, and the Android app in `android/app`.
 
 ## What we are building
 
@@ -71,7 +71,8 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
-- Added the offline rules in `android/core`: append-only event log with a tail repair and checksum, schedule maths, consent and mute, missed reminders split into "tablet was off" and "shown, no response", the recording gate and the upload outbox. 50 JVM tests pass. Not yet exercised on a device.
+- Added the Android app in `android/app`: consent screen, photo frame with placeholder images, spoken daily question from the device's own voice, answer recording only on a button press, medicine reminder with Done in the notification and on screen, mute, counts, and settings. Alarms use `setAlarmClock`, re-arm after boot, time change and app update. `assembleDebug` succeeds and produces a 927 KB APK. Not yet run on a device.
+- Added the offline rules in `android/core`: append-only event log with a tail repair and checksum, schedule maths, consent and mute, missed reminders split into "tablet was off" and "shown, no response", the recording gate and the upload outbox. 50 JVM tests pass.
 - Added `docs/design.md` (scope, the event log, alarm and consent decisions, failure table) and `docs/plan.md` (test-first tasks from toolchain to screens).
 
 ### 2026-12-25
@@ -94,6 +95,29 @@ CLAUDE.md
 HOME_REPO.md
 README.md
 android/.gitignore
+android/app/build.gradle.kts
+android/app/src/debug/AndroidManifest.xml
+android/app/src/debug/res/xml/network_security_config.xml
+android/app/src/main/AndroidManifest.xml
+android/app/src/main/assets/prompts/en/prompts.tsv
+android/app/src/main/kotlin/app/parentcare/tablet/AlarmScheduler.kt
+android/app/src/main/kotlin/app/parentcare/tablet/ConsentActivity.kt
+android/app/src/main/kotlin/app/parentcare/tablet/MainActivity.kt
+android/app/src/main/kotlin/app/parentcare/tablet/Notifications.kt
+android/app/src/main/kotlin/app/parentcare/tablet/ParentCareApp.kt
+android/app/src/main/kotlin/app/parentcare/tablet/Player.kt
+android/app/src/main/kotlin/app/parentcare/tablet/PromptCatalog.kt
+android/app/src/main/kotlin/app/parentcare/tablet/PromptVoice.kt
+android/app/src/main/kotlin/app/parentcare/tablet/Receivers.kt
+android/app/src/main/kotlin/app/parentcare/tablet/Recorder.kt
+android/app/src/main/kotlin/app/parentcare/tablet/SettingsActivity.kt
+android/app/src/main/kotlin/app/parentcare/tablet/Sync.kt
+android/app/src/main/res/drawable/placeholder_photo_1.xml
+android/app/src/main/res/drawable/placeholder_photo_2.xml
+android/app/src/main/res/drawable/placeholder_photo_3.xml
+android/app/src/main/res/values/config.xml
+android/app/src/main/res/values/strings.xml
+android/app/src/main/res/values/styles.xml
 android/build.gradle.kts
 android/core/build.gradle.kts
 android/core/src/main/kotlin/app/parentcare/core/Clock.kt

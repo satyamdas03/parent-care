@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Owner decisions live here until the owners set them.
+     prompt_language: one of the languages in assets/prompts/.
+     use_child_voice: when true, prompts come from the child's recordings. -->
+<resources>
+    <string name="prompt_language">en</string>
+    <bool name="use_child_voice">false</bool>
+</resources>

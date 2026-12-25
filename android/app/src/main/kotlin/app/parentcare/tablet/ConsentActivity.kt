@@ -1,0 +1,68 @@
+package app.parentcare.tablet
+
+import android.app.Activity
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import app.parentcare.core.ConsentStatus
+
+class ConsentActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+            setBackgroundColor(Color.WHITE)
+        }
+
+        val title = TextView(this).apply {
+            text = getString(R.string.consent_title)
+            textSize = 34f
+            setTextColor(Color.rgb(30, 30, 30))
+            setPadding(0, 0, 0, dp(16))
+        }
+        val body = TextView(this).apply {
+            text = getString(R.string.consent_body)
+            textSize = 22f
+            setLineSpacing(0f, 1.25f)
+            setTextColor(Color.rgb(50, 50, 50))
+        }
+        val accept = Button(this).apply {
+            text = getString(R.string.consent_accept)
+            textSize = 26f
+            isAllCaps = false
+            minHeight = dp(96)
+            setOnClickListener {
+                AppGraph.service.acceptConsent()
+                AppGraph.rearm()
+                AppGraph.background { AppGraph.sync.pushEvents() }
+                finish()
+            }
+        }
+        val notNow = Button(this).apply {
+            text = getString(R.string.consent_not_now)
+            textSize = 20f
+            isAllCaps = false
+            minHeight = dp(64)
+            setOnClickListener { finish() }
+        }
+
+        root.addView(title)
+        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(accept, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(notNow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val scroll = ScrollView(this).apply {
+            addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        setContentView(scroll)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
