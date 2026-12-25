@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Refresh the file map in HOME_REPO.md and include it in this commit.
+set -euo pipefail
+bash scripts/home-repo.sh refresh
+git add HOME_REPO.md

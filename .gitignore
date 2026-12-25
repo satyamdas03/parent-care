@@ -1,0 +1,26 @@
+# Private: contains a personal call transcript and the business plan.
+# This repo is public, so never remove these lines without asking both owners.
+*.pdf
+helper/plan.txt
+helper/findings-helper.md
+helper/src-dpdp/
+
+# Tool state (chat summaries, local logs)
+.remember/
+.gstack/
+.playwright-mcp/
+.claude/settings.local.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+local.properties
+
+# Build output
+node_modules/
+build/
+dist/
+.gradle/
