@@ -77,6 +77,8 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
+- Finished the device checklist: a dose chimed exactly three times, three minutes apart, then stopped; muting during a recording cancelled it with no file and no queued answer; two child voice notes played oldest first.
+
 - Brought `docs/design.md` in line with what was built: the local pilot server, the server-owned reminder list and pairing code, notifications only when the app is not in front, three sounds per dose, five-minute recordings in ADTS, orphan recovery, and the 403/409 upload rules.
 
 - Tested on the emulator: two reminders from the family page showed one after the other; a reboot re-armed the question alarm and both reminder alarms; withdrawal deleted local pending and sent files, stopped uploads, purged the server copy and left "Recording is off" on screen. Results and remaining gaps in `docs/manual-test.md`.
