@@ -22,7 +22,7 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 | Clock set forward by adb | Reminder and question both became due; reminder first, then the question after Done. |
 | System bars | Hidden; restored after a permission dialog and hidden again on focus. |
 | Two reminders from the family page | Both scheduled with their own server ids; the first appeared, Done moved to the second, and both counted separately. |
-| Photo screen, landscape | A real family photo filled the frame, near-black bars, clock and date bottom-left over a dark gradient, and a played note left only a small corner "Play again". The frame is locked to landscape, so a rotation cannot cut off a recording. |
+| Photo screen, landscape | A real family photo filled the frame, near-black bars, clock and date bottom-left over a dark gradient, and a played note left only a small corner "Play again". The frame is locked to landscape and the activity declares the orientation and screen-size changes, so rotating mid-recording does not restart it; tested on the emulator by rotating during a recording, which continued and saved once on Stop. |
 | Wrong pairing code | Typed a wrong code in Settings: the plain "wrong or has expired" message appeared, the frame still said it was paired, and the stored device token was unchanged. |
 | Offline withdraw, accept, next answer | Proven on the emulator by the peer: after reconnect the old recording's file was gone, the new answer arrived and stayed, and the upload queue emptied. |
 | Browser photos to tablet | Two photos added in a real browser reached the tablet's `files/photos` and still showed offline. |
