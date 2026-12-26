@@ -24,6 +24,9 @@ helper/*.webm
 *.keystore
 local.properties
 
+# Recordings and the local database
+server/data/
+
 # Build output
 node_modules/
 build/

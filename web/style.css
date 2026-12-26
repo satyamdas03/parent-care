@@ -1,0 +1,62 @@
+:root {
+  --peacock: #0b4a57;
+  --peacock-deep: #07343e;
+  --marigold: #f5b01a;
+  --mist: #e6eff0;
+  --ink: #10262b;
+  --quiet: #476066;
+  --hibiscus: #b01f2e;
+  --step: clamp(1.25rem, 5vw, 2.5rem);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #fff; color: var(--ink); font: 1.0625rem/1.5 "Seravek", "Gill Sans Nova", "Ubuntu", "Calibri", "Noto Sans", sans-serif; }
+main > section, #signed-out { padding: var(--step); max-width: 46rem; margin-inline: auto; }
+h1, h2, p, ul, dl { margin: 0; padding: 0; }
+h1 { font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 600; margin-bottom: 0.35rem; }
+section > p { color: var(--quiet); max-width: 60ch; }
+
+/* The parent's voice is the one loud thing on the page. */
+main > .latest { background: var(--peacock); color: #fff; max-width: none; padding-block: calc(var(--step) * 1.4); }
+.latest > * { max-width: calc(46rem - 2 * var(--step)); margin-inline: auto; }
+.latest > p { color: #cfe3e6; margin-bottom: 0.5rem; }
+#latest-player { margin-top: 1.75rem; }
+.latest .play { min-height: 4.5rem; padding-inline: 2.25rem; border-radius: 2.25rem; border: 0; background: var(--marigold); color: var(--peacock-deep); font-size: 1.35rem; font-weight: 600; }
+.latest .cut { margin-top: 0.75rem; color: #cfe3e6; }
+
+button, input { font: inherit; color: inherit; }
+button { min-height: 2.75rem; padding: 0.5rem 1.1rem; border: 1.5px solid var(--peacock); border-radius: 0.5rem; background: #fff; color: var(--peacock); font-weight: 600; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+button.primary { background: var(--peacock); color: #fff; }
+button.danger { border-color: transparent; color: var(--hibiscus); padding-inline: 0.6rem; }
+:focus-visible { outline: 3px solid var(--marigold); outline-offset: 3px; }
+.record { margin-top: 1rem; min-height: 3.75rem; width: 100%; font-size: 1.2rem; }
+.record.on { background: var(--hibiscus); border-color: var(--hibiscus); color: #fff; border-radius: 2rem; }
+main > .reply { background: var(--mist); max-width: none; }
+.reply > * { max-width: calc(46rem - 2 * var(--step)); margin-inline: auto; }
+.reply .record { display: block; }
+audio { width: 100%; margin-top: 1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+
+.rows { list-style: none; margin-top: 1rem; }
+.reply .rows { margin-inline: auto; }
+.rows li { display: flex; align-items: center; gap: 1rem; padding: 0.8rem 0; border-top: 1px solid #c4d5d8; }
+.rows li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rows small { display: block; color: var(--quiet); font-size: 0.9375rem; }
+.rows .empty { color: var(--quiet); }
+.state { font-weight: 600; text-align: right; }
+.state.no_response { color: var(--hibiscus); }
+.state.tablet_off { color: #7a4d00; }
+
+dl { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem 1.5rem; margin-top: 0.75rem; }
+dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+form { margin-top: 1rem; }
+.time { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-weight: 600; }
+input { min-height: 2.75rem; padding: 0.4rem 0.6rem; border: 1.5px solid #6d878d; border-radius: 0.4rem; background: #fff; }
+fieldset { border: 0; border-top: 1px solid #c4d5d8; margin: 0.9rem 0 0; padding: 0.9rem 0 0; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+fieldset label { font-size: 0.9375rem; color: var(--quiet); }
+fieldset label:first-of-type { flex: 1 1 12rem; }
+fieldset input { display: block; width: 100%; color: var(--ink); }
+.code { margin-top: 1rem; padding: 1rem; background: var(--mist); color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; user-select: all; }
+#status:not(:empty) { position: fixed; inset: auto 0 0; z-index: 1; margin: 0; padding: 1rem var(--step); background: var(--peacock-deep); color: #fff; text-align: center; }

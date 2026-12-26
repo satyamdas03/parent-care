@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Parent Care</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<p id="status" role="status" aria-live="polite"></p>
+
+<main id="signed-out" hidden>
+  <h1>Open your family link</h1>
+  <p id="signed-out-reason">This page is private. Open the link you were sent. Each link works once, on one phone or computer.</p>
+</main>
+
+<main id="home" hidden>
+  <section class="latest" aria-labelledby="latest-question">
+    <p id="latest-when"></p>
+    <h1 id="latest-question"></h1>
+    <div id="latest-player"></div>
+  </section>
+
+  <section class="reply" aria-labelledby="reply-title">
+    <h2 id="reply-title">Send a voice note</h2>
+    <p id="reply-hint">It will play on the frame at home.</p>
+    <button id="record" type="button" class="record">Start recording</button>
+    <div id="preview" hidden>
+      <audio id="preview-audio" controls></audio>
+      <div class="actions">
+        <button id="send" type="button" class="primary">Send voice note</button>
+        <button id="discard" type="button">Record again</button>
+      </div>
+    </div>
+    <ul id="notes" class="rows"></ul>
+  </section>
+
+  <section aria-labelledby="medicine-title">
+    <h2 id="medicine-title">Medicine reminders</h2>
+    <p>“Done” means the button was pressed. It does not prove the medicine was taken.</p>
+    <ul id="reminders" class="rows"></ul>
+  </section>
+
+  <section aria-labelledby="earlier-title">
+    <h2 id="earlier-title">Earlier answers</h2>
+    <ul id="answers" class="rows"></ul>
+  </section>
+
+  <section aria-labelledby="counts-title">
+    <h2 id="counts-title">So far</h2>
+    <dl id="counts"></dl>
+  </section>
+
+  <section aria-labelledby="times-title">
+    <h2 id="times-title">Times on the frame</h2>
+    <p>These use the clock on the frame at home, not your own.</p>
+    <form id="settings">
+      <label class="time">Daily question <input id="question-time" type="time" required></label>
+      <div id="reminder-fields"></div>
+      <div class="actions">
+        <button type="button" id="add-reminder">Add a reminder</button>
+        <button type="submit" class="primary">Save times</button>
+      </div>
+    </form>
+  </section>
+
+  <section aria-labelledby="connect-title">
+    <h2 id="connect-title">Frame and family</h2>
+    <p id="frame-state"></p>
+    <div class="actions">
+      <button type="button" id="pair">Get a pairing code</button>
+      <button type="button" id="invite">Invite a family member</button>
+      <button type="button" id="logout">Sign out</button>
+    </div>
+    <p id="code" class="code" hidden></p>
+  </section>
+</main>
+<script src="/app.js" type="module"></script>
+</body>
+</html>
