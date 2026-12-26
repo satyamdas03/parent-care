@@ -52,6 +52,7 @@ class HttpUploader(
             if (code in 200..299) {
                 source.copyTo(File(files.sent, entry.fileName), overwrite = true)
                 source.delete()
+                files.sidecar(entry.recordingId.removeSuffix(".aac")).delete()
                 UploadResult.Success
             } else {
                 // 403: the server has not seen consent yet; the entry stays queued.

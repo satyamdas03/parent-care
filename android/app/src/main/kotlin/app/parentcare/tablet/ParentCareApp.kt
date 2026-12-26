@@ -8,6 +8,7 @@ import app.parentcare.core.EventStore
 import app.parentcare.core.FileEventStore
 import app.parentcare.core.ParentCareService
 import app.parentcare.core.OutboxProcessor
+import app.parentcare.core.OutboxStatus
 import app.parentcare.core.QuestionPlan
 import app.parentcare.core.RecordingFiles
 import app.parentcare.core.Reminder
@@ -206,15 +207,22 @@ object AppGraph {
         val recordings = files.pending.listFiles { f -> f.extension == "aac" } ?: return
         for (file in recordings) {
             val id = file.nameWithoutExtension
-            if (state.outbox.containsKey(id)) continue
             val sidecar = files.sidecar(id)
+            if (state.outbox[id]?.status == OutboxStatus.UPLOADED) {
+                // Uploaded, but a crash stopped the local move: finish it.
+                file.copyTo(File(files.sent, file.name), overwrite = true)
+                file.delete()
+                sidecar.delete()
+                continue
+            }
+            if (state.outbox.containsKey(id)) continue
             val questionId = runCatching { sidecar.readText().trim() }.getOrNull()
             // Start time, not end time: a mute pressed while recording must not
             // retroactively forbid an answer that had already begun.
             val recordedAt = java.time.Instant.ofEpochMilli(
                 if (sidecar.exists()) sidecar.lastModified() else file.lastModified(),
             )
-            val withdrawn = state.consent == ConsentStatus.WITHDRAWN
+            val withdrawn = state.consent != ConsentStatus.ACCEPTED
             val mutedAfterRecording = state.mutedAt?.let { recordedAt.isBefore(it) } ?: true
             when {
                 withdrawn || file.length() < 1024 || questionId.isNullOrBlank() -> {
