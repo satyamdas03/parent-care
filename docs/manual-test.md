@@ -21,13 +21,15 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 | Child's voice note | AAC note uploaded through the family API; tablet downloaded it and showed Play; playback started and `CLIP_PLAYED` was logged and synced. |
 | Clock set forward by adb | Reminder and question both became due; reminder first, then the question after Done. |
 | System bars | Hidden; restored after a permission dialog and hidden again on focus. |
+| Two reminders from the family page | Both scheduled with their own server ids; the first appeared, Done moved to the second, and both counted separately. |
+| Reboot | `adb reboot`, then the boot receiver logged and `dumpsys alarm` showed the question alarm and both reminder alarms re-armed, as Alarm Clock entries. The app was not auto-launched; data and counts survived. |
+| Withdraw consent | Confirmation shown; local pending and sent files deleted, `CONSENT_WITHDRAWN` and `RECORDING_DELETED` written; the tablet stopped offering uploads; the server removed the audio file and stamped `deleted_at`; the main screen switched to "Recording is off." |
 
 ## What is not tested
 
-- **Reboot.** The boot receiver is written and re-arms alarms, but no reboot has been run on the emulator.
-- **Repeat sounds.** Three sounds per dose are scheduled (initial plus two repeats at three minutes). Not left to run.
+- **Repeat sounds.** Three sounds per dose are scheduled (initial plus two repeats at three minutes). The alarms are visible in `dumpsys`, but nobody has sat through the three.
 - **Microphone audio quality.** The emulator's microphone is not a real room; the file is non-empty and decodable, but nobody has listened.
-- **WebM/MP4 voice notes from a browser.** Only AAC was available to test; the emulator has no `ffmpeg`. MediaPlayer started the AAC note. A browser WebM note must be tried before trusting the child's side.
+- **WebM/MP4 voice notes from a browser.** Only AAC was available to test; the emulator image has no `ffmpeg`. MediaPlayer started the AAC note. A browser WebM note must be tried before trusting the child's side.
 - **Mute during recording.** Implemented (recording is cancelled and nothing is saved) but not exercised on the device.
-- **Withdraw consent.** Implemented with confirmation, local deletion and a retried `/api/purge`; not exercised end to end.
+- **Wrong pairing code and 429 on the tablet.** The server returns 401/429 and the app has distinct messages, but only the success path was seen.
 - **Kiosk lock, device owner, cheap-tablet battery managers.** Deployment work, not this build.
