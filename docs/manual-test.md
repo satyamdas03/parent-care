@@ -24,6 +24,7 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 | Two reminders from the family page | Both scheduled with their own server ids; the first appeared, Done moved to the second, and both counted separately. |
 | Reboot | `adb reboot`, then the boot receiver logged and `dumpsys alarm` showed the question alarm and both reminder alarms re-armed, as Alarm Clock entries. The app was not auto-launched; data and counts survived. |
 | Withdraw consent | Confirmation shown; local pending and sent files deleted, `CONSENT_WITHDRAWN` and `RECORDING_DELETED` written; the tablet stopped offering uploads; the server removed the audio file and stamped `deleted_at`; the main screen switched to "Recording is off." |
+| Small tablet layout | Repeated at 1280x800 and 160 dpi: the 52 sp question, 200 dp Answer and Hear again all fit without clipping. |
 
 ## What is not tested
 

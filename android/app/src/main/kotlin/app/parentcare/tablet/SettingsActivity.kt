@@ -149,7 +149,7 @@ class SettingsActivity : Activity() {
             ConsentStatus.WITHDRAWN -> getString(R.string.consent_withdrawn_label)
             ConsentStatus.NOT_ACCEPTED -> getString(R.string.consent_not_accepted_label)
         }
-        countsBox.addView(row("Consent", consent))
+        countsBox.addView(row(getString(R.string.consent_label), consent))
     }
 
     private fun confirm(title: Int, message: Int, action: () -> Unit) {

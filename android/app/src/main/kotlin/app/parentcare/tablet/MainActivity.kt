@@ -639,7 +639,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private var askedForNotifications = false
+
     private fun askForNotificationPermissionOnce() {
+        if (askedForNotifications) return
+        askedForNotifications = true
         if (Build.VERSION.SDK_INT < 33) return
         if (AppGraph.service.state().consent != ConsentStatus.ACCEPTED) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

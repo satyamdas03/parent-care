@@ -63,6 +63,7 @@
     <string name="recording_stopped_muted">Recording stopped because sound was turned off. Nothing was saved.</string>
     <string name="saved_plain">Saved. Your family will hear this.</string>
     <string name="consent_accepted_label">accepted</string>
+    <string name="consent_label">Consent</string>
     <string name="consent_withdrawn_label">withdrawn</string>
     <string name="consent_not_accepted_label">not accepted</string>
     <string name="confirm_withdraw_title">Withdraw consent?</string>
