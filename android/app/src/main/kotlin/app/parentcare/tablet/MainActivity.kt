@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     )
 
     private lateinit var photo: ImageView
+    private lateinit var root: FrameLayout
+    private lateinit var scrim: View
     private lateinit var overlay: LinearLayout
     private lateinit var clock: TextView
     private lateinit var dateText: TextView
@@ -230,7 +232,7 @@ class MainActivity : Activity() {
     // ---- screen -------------------------------------------------------------
 
     private fun buildUi() {
-        val root = FrameLayout(this).apply { setBackgroundColor(WARM) }
+        root = FrameLayout(this).apply { setBackgroundColor(WARM) }
 
         photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -239,6 +241,17 @@ class MainActivity : Activity() {
         }
         root.addView(photo, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+
+        // A soft dark base so white text stays readable on any photo.
+        scrim = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(Color.parseColor("#D9000000"), Color.TRANSPARENT),
+            )
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(380), Gravity.BOTTOM,
         ))
 
         overlay = LinearLayout(this).apply {
@@ -280,23 +293,6 @@ class MainActivity : Activity() {
         top.addView(muteButton, FrameLayout.LayoutParams(dp(260), dp(120), Gravity.END or Gravity.CENTER_VERTICAL))
         overlay.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)))
 
-        clock = TextView(this).apply {
-            textSize = 96f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            gravity = Gravity.CENTER
-            setShadowLayer(10f, 0f, 2f, Color.parseColor("#99000000"))
-        }
-        overlay.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        dateText = TextView(this).apply {
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setShadowLayer(8f, 0f, 1f, Color.parseColor("#99000000"))
-        }
-        overlay.addView(dateText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
         overlay.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
 
         message = TextView(this).apply {
@@ -326,6 +322,23 @@ class MainActivity : Activity() {
         }
         overlay.addView(secondary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        clock = TextView(this).apply {
+            textSize = 84f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            gravity = Gravity.START
+            setShadowLayer(10f, 0f, 2f, Color.parseColor("#99000000"))
+        }
+        overlay.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        dateText = TextView(this).apply {
+            textSize = 28f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.START
+            setShadowLayer(8f, 0f, 1f, Color.parseColor("#99000000"))
+        }
+        overlay.addView(dateText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         setContentView(root)
     }
 
@@ -346,8 +359,8 @@ class MainActivity : Activity() {
 
         if (recordingId != null) {
             panelKey = null
+            leavePhotoScreen()
             photo.visibility = View.GONE
-            overlay.setBackgroundColor(WARM)
             clock.visibility = View.GONE
             dateText.visibility = View.GONE
             message.visibility = View.VISIBLE
@@ -393,9 +406,12 @@ class MainActivity : Activity() {
     private fun showPhoto(state: app.parentcare.core.State, noticeActive: Boolean) {
         panelKey = null
         photo.visibility = View.VISIBLE
+        root.setBackgroundColor(PHOTO_BG)
         overlay.setBackgroundColor(Color.TRANSPARENT)
+        scrim.visibility = View.VISIBLE
         clock.visibility = View.VISIBLE
         dateText.visibility = View.VISIBLE
+        message.setTextColor(Color.WHITE)
         message.textSize = 40f
         secondary.visibility = View.GONE
         primary.visibility = View.GONE
@@ -417,16 +433,45 @@ class MainActivity : Activity() {
         if (note != null) {
             val id = note.nameWithoutExtension
             val alreadyPlayed = id in AppGraph.service.state().clipsPlayed
-            primary.visibility = View.VISIBLE
-            stylePrimary(primary, ACTION)
-            primary.text = getString(if (alreadyPlayed) R.string.replay_message else R.string.play_message)
-            primary.setOnClickListener {
-                player.play(note, onStarted = {
-                    AppGraph.service.markClipPlayed(id)
-                    AppGraph.background { AppGraph.sync.pushEvents() }
-                }, onFinished = { refresh() })
+            if (!alreadyPlayed) {
+                primary.visibility = View.VISIBLE
+                stylePrimary(primary, ACTION)
+                primary.text = getString(R.string.play_message)
+                primary.setOnClickListener { playNote(note, id) }
+            } else {
+                // A played note leaves a small, quiet replay in the corner.
+                secondary.visibility = View.VISIBLE
+                styleSecondary(secondary)
+                secondary.text = getString(R.string.replay_message)
+                secondary.textSize = 22f
+                (secondary.layoutParams as LinearLayout.LayoutParams).apply {
+                    width = dp(260)
+                    height = dp(84)
+                    gravity = Gravity.END
+                }
+                secondary.setOnClickListener { playNote(note, id) }
             }
         }
+    }
+
+    private fun playNote(note: java.io.File, id: String) {
+        player.play(note, onStarted = {
+            AppGraph.service.markClipPlayed(id)
+            AppGraph.background { AppGraph.sync.pushEvents() }
+        }, onFinished = { refresh() })
+    }
+
+    private fun leavePhotoScreen() {
+        root.setBackgroundColor(WARM)
+        scrim.visibility = View.GONE
+        overlay.setBackgroundColor(WARM)
+        message.setTextColor(INK)
+        (secondary.layoutParams as LinearLayout.LayoutParams).apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            height = ViewGroup.LayoutParams.WRAP_CONTENT
+            gravity = Gravity.NO_GRAVITY
+        }
+        secondary.textSize = 26f
     }
 
     /** Fit the whole photo, never crop a face; decode at screen size first. */
@@ -444,7 +489,7 @@ class MainActivity : Activity() {
 
     private fun showConsentPanel(state: app.parentcare.core.State) {
         photo.visibility = View.GONE
-        overlay.setBackgroundColor(WARM)
+        leavePhotoScreen()
         clock.visibility = View.GONE
         dateText.visibility = View.GONE
         message.textSize = 44f
@@ -460,7 +505,7 @@ class MainActivity : Activity() {
 
     private fun showQuestion(prompt: Prompt, muted: Boolean) {
         photo.visibility = View.GONE
-        overlay.setBackgroundColor(WARM)
+        leavePhotoScreen()
         clock.visibility = View.GONE
         dateText.visibility = View.GONE
         message.visibility = View.VISIBLE
@@ -505,7 +550,7 @@ class MainActivity : Activity() {
 
     private fun showReminder(reminderId: String, date: LocalDate, alreadyShown: Boolean) {
         photo.visibility = View.GONE
-        overlay.setBackgroundColor(WARM)
+        leavePhotoScreen()
         clock.visibility = View.GONE
         dateText.visibility = View.GONE
         message.visibility = View.VISIBLE
@@ -708,6 +753,7 @@ class MainActivity : Activity() {
 
     companion object {
         private val WARM = Color.parseColor("#FBF6EC")
+        private val PHOTO_BG = Color.parseColor("#0D0D0D")
         private val INK = Color.parseColor("#241C14")
         private val ACTION = Color.parseColor("#2E6B4F")
         private val RECORDING = Color.parseColor("#A63D2F")

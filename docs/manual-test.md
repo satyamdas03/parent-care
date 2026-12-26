@@ -22,6 +22,10 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 | Clock set forward by adb | Reminder and question both became due; reminder first, then the question after Done. |
 | System bars | Hidden; restored after a permission dialog and hidden again on focus. |
 | Two reminders from the family page | Both scheduled with their own server ids; the first appeared, Done moved to the second, and both counted separately. |
+| Photo screen, landscape and portrait | A real family photo filled the frame, near-black bars, clock and date bottom-left over a dark gradient, and a played note left only a small corner "Play again". The layout rotated without losing the frame. |
+| Wrong pairing code | Typed a wrong code in Settings: the plain "wrong or has expired" message appeared, the frame still said it was paired, and the stored device token was unchanged. |
+| Offline withdraw, accept, next answer | Proven on the emulator by the peer: after reconnect the old recording's file was gone, the new answer arrived and stayed, and the upload queue emptied. |
+| Browser photos to tablet | Two photos added in a real browser reached the tablet's `files/photos` and still showed offline. |
 | Reboot | `adb reboot`, then the boot receiver logged and `dumpsys alarm` showed the question alarm and both reminder alarms re-armed, as Alarm Clock entries. The app was not auto-launched; data and counts survived. |
 | Withdraw consent | Confirmation shown; local pending and sent files deleted, `CONSENT_WITHDRAWN` and `RECORDING_DELETED` written; the tablet stopped offering uploads; the server removed the audio file and stamped `deleted_at`; the main screen switched to "Recording is off." |
 | Small tablet layout | Repeated at 1280x800 and 160 dpi: the 52 sp question, 200 dp Answer and Hear again all fit without clipping. |
@@ -31,8 +35,8 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 ## What is not tested
 
 - **Microphone audio quality.** The emulator's microphone is not a real room; the file is non-empty and decodable, but nobody has listened.
-- **Wrong pairing code and 429 on the tablet.** The server returns 401/429 and the app has distinct messages, but only the success path was seen.
-- **Family photos on the tablet.** The server routes are covered by the server probe and tests: upload, list, fetch, delete, home isolation, JPEG bytes and size. The tablet download, offline slideshow and removal have not been run on a device.
+- **A slow or flaky connection while photos transfer.** The temporary-file rule is written for it, but every test ran on a fast local link.
+- **iPhone and Safari.** Chromium was used for the browser notes and the page.
 - **Kiosk lock, device owner, cheap-tablet battery managers.** Deployment work, not this build.
 
 Proven since this file was written: browser MP4 and WebM voice notes both played on the frame, oldest first, and showed as played on the family page; Chromium played the ADTS answer. Safari and iPhone remain untested.
