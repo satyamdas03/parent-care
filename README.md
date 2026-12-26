@@ -2,7 +2,7 @@
 
 A talking photo frame that helps ageing parents and their children who live away stay close. It shows family photos, asks the parent one small question a day, and carries the answer to the children in the parent's own voice.
 
-**Status:** the first version works end to end on an emulated Android tablet, against a server that runs on one computer. It has not been tried in a real home, on a real tablet, or with a browser-recorded voice note yet. Everything it does, and what is still untested, is in [HOME_REPO.md](HOME_REPO.md).
+**Status:** the first version works end to end on an emulated Android tablet, against a server that runs on one computer. Browser voice notes and family photos work. It has not been tried in a real home, on a real tablet, or on an iPhone. Everything it does, and what is still untested, is in [HOME_REPO.md](HOME_REPO.md).
 
 For the current state, decisions and next steps, read [HOME_REPO.md](HOME_REPO.md). It is updated with every push.
 

@@ -4,9 +4,9 @@ The one page to read before working on this repo. It says what we are building, 
 
 ## Current status
 
-**Phase:** the first version runs end to end: tablet app, local server and family web page are merged on this branch. The tablet records and uploads, the page plays the answer, sends a voice note back, and now takes family photos for the frame. Not yet tried on a real tablet, or in a home with a cheap tablet's battery manager.
+**Phase:** the first version runs end to end: tablet app, local server and family web page, all in this repository. The tablet records and uploads, the page plays the answer, sends a voice note back, and takes family photos for the frame. Not yet tried on a real tablet, or in a home with a cheap tablet's battery manager.
 
-**In the repo today:** the Android app in `android/` (64 rules tests), the local server in `server/` (11 tests), the family page in `web/`, `scripts/start.sh` and `scripts/test.sh`, the design, plan and manual test notes under `docs/`, and a CI workflow that runs the server tests and the Android rules and build.
+**In the repo today:** the Android app in `android/` (64 rules tests), the local server in `server/` (15 tests), the family page in `web/`, `scripts/start.sh` and `scripts/test.sh`, the design, plan and manual test notes under `docs/`, and a CI workflow that runs the server tests and the Android rules and build.
 
 ## What we are building
 
@@ -33,7 +33,7 @@ Built and running. The owners still decide the language, the voice and the table
 |---|---|---|
 | Parent's tablet | Native Android app in Kotlin | Reminders must ring offline and return after a restart |
 | Children's side | Local web page, opened from a link the server prints | iPhone web notifications only work once the page is on the Home Screen, so the page is the source of truth and notifications are a later extra |
-| Data and audio | Local Node server with Node's built-in SQLite, on one computer, standing in for Supabase | No cloud account or spend in the pilot; the schema is plain SQL that can move to Postgres later |
+| Data and audio | Local Node server with Node's built-in SQLite, on one computer. No cloud account and no spend; hosting is undecided, and the schema is plain SQL that can move to Postgres later | Keeps the pilot to this machine until someone chooses where a home's server should live |
 | Speech | Questions spoken by the tablet's own voice and cached, with a stored recording taking priority | The first version needs no speech vendor, no live recognition and no language model |
 
 Rules that follow from it:
@@ -52,8 +52,10 @@ Rules that follow from it:
 
 1. Owners answer the open questions: language, voice, tablet model, and one or two parents per home.
 2. Try it on a real tablet: the alarm after a reboot, the sound level in a room, and the battery manager on the chosen model.
-3. Check one voice note recorded in a browser (WebM or MP4) plays on the frame; only AAC has been proved so far.
-4. Then decide whether to make a second version, and only later think about a frame of our own.
+3. Test the family page on an iPhone, including playing an answer and recording a note.
+4. Replace the PLACEHOLDER daily questions and the PLACEHOLDER medicine name with the owners' real words.
+5. Put the server somewhere a tablet in another home can reach. Today it only works on the computer that runs it.
+6. Then decide whether to make a second version, and only later think about a frame of our own.
 
 ## How to run it
 
@@ -65,7 +67,7 @@ Rules that follow from it:
 
 The server needs Node 24 or newer and nothing else. A clone with no Android tools still runs the server; `scripts/test.sh` prints exactly what it skipped and why. On this PC the Android tools are outside the repo: source `/c/Users/shash/android-tools/env.sh` before Gradle, or let `scripts/test.sh` find it.
 
-`scripts/start.sh` reverses port 8787 and installs the debug APK when an adb device is attached. The app talks to `http://127.0.0.1:8787` in debug builds. Enter the pairing code on the tablet within fifteen minutes; it works once.
+`scripts/start.sh` reverses port 8787 and installs the debug APK on an attached emulator by itself. For a real tablet on USB it names the device and waits: run `./scripts/start.sh --install` to install on it. The app talks to `http://127.0.0.1:8787` in debug builds, so the tablet must reach this computer through that reverse; a tablet in another home needs the server hosted somewhere it can reach. Enter the pairing code on the tablet within fifteen minutes; it works once.
 
 ## Daily log
 

@@ -1,7 +1,7 @@
 # Manual test on the emulator
 
-Device: Android 15 emulator, 2560x1600 at 320 dpi. App built from this branch, debug APK.
-Server: the pilot server run privately on port 8788 and reached through `adb reverse tcp:8787 tcp:8788`.
+Device: Android 15 emulator, 2560x1600 at 320 dpi. App built from the latest commit, debug APK.
+Server: the pilot server on this computer, with the emulator reaching it through `adb reverse`.
 
 ## What was run and seen
 
@@ -27,6 +27,7 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 | Offline withdraw, accept, next answer | Proven on the emulator by the peer: after reconnect the old recording's file was gone, the new answer arrived and stayed, and the upload queue emptied. |
 | Browser photos to tablet | Two photos added in a real browser reached the tablet's `files/photos` and still showed offline. |
 | Family page refinement | Serif headings, hover and active states, palette selection colour, reduced-motion handling, anchor scroll margins, clearer empty-state copy, and a full-width demo band. Checked rendered at 390 and 1280 px in Chromium; playing the made-up answer, recording and sending a note, photo upload and saving times all worked. iPhone and Safari are not tested. |
+| Browser voice notes | MP4 and WebM notes recorded in Chromium played on the frame, oldest first, and showed as played on the family page. Chromium also played the ADTS answer. Safari and iPhone are not tested. |
 | Reboot | `adb reboot`, then the boot receiver logged and `dumpsys alarm` showed the question alarm and both reminder alarms re-armed, as Alarm Clock entries. The app was not auto-launched; data and counts survived. |
 | Withdraw consent | Confirmation shown; local pending and sent files deleted, `CONSENT_WITHDRAWN` and `RECORDING_DELETED` written; the tablet stopped offering uploads; the server removed the audio file and stamped `deleted_at`; the main screen switched to "Recording is off." |
 | Small tablet layout | Repeated at 1280x800 and 160 dpi: the 52 sp question, 200 dp Answer and Hear again all fit without clipping. |
@@ -40,4 +41,3 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 - **iPhone and Safari.** Chromium was used for the browser notes and the page.
 - **Kiosk lock, device owner, cheap-tablet battery managers.** Deployment work, not this build.
 
-Proven since this file was written: browser MP4 and WebM voice notes both played on the frame, oldest first, and showed as played on the family page; Chromium played the ADTS answer. Safari and iPhone remain untested.
