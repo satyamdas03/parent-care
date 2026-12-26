@@ -73,7 +73,7 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
-- Parent photo screen: clock and date moved to the bottom-left over a soft dark gradient, near-black behind and beside the photo, and a note that has been played now leaves only a small corner "Play again" instead of a full-width button over the picture. Checked at landscape and portrait on the emulator with a real photo.
+- Parent photo screen: clock and date moved to the bottom-left over a soft dark gradient, near-black behind and beside the photo, and a note that has been played now leaves only a small corner "Play again" instead of a full-width button over the picture. Checked in landscape on the emulator with a real photo. The frame is locked to landscape: rotating it would recreate the activity and cut off a recording.
 - Checked a wrong pairing code on the tablet: the plain message appears, the frame stays paired and the stored device token is unchanged.
 
 - Upgrade safety: opening an older database sets each existing answer's event number to the home's current maximum, so the new withdrawal rule cannot delete an answer that was already there. Re-pairing now resets the sent-events mark on success and keeps the old token if the new code is wrong. Photo and voice-note downloads write to a temporary file and only replace the real one when the length matches and, for photos, the image decodes.
