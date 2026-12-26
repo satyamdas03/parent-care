@@ -26,6 +26,7 @@ local.properties
 
 # Recordings and the local database
 server/data/
+server/data-demo/
 
 # Build output
 node_modules/

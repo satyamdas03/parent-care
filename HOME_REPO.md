@@ -4,9 +4,9 @@ The one page to read before working on this repo. It says what we are building, 
 
 ## Current status
 
-**Phase:** stage 1 runs end to end on the emulator. The tablet records and uploads, the family API returns a voice note, and the tablet plays it. Not yet tried on a real tablet, through a reboot, or with a WebM voice note from a browser.
+**Phase:** the first version runs end to end: tablet app, local server and family web page are merged on this branch. The tablet records and uploads, the page plays the answer and sends a voice note back, and the tablet plays it. Not yet tried on a real tablet, with a browser-recorded WebM note, or in a home with a cheap tablet's battery manager.
 
-**In the repo today:** this page, the README, the checks that keep this page current, the design, plan and manual test notes under `docs/`, the offline rules in `android/core` with 63 passing JVM tests, and the Android app in `android/app`.
+**In the repo today:** the Android app in `android/` (64 rules tests), the local server in `server/` (11 tests), the family page in `web/`, `scripts/start.sh` and `scripts/test.sh`, the design, plan and manual test notes under `docs/`, and a CI workflow that runs the server tests and the Android rules and build.
 
 ## What we are building
 
@@ -25,16 +25,16 @@ Later, if parents keep using it: video call button, pill count, an "all good?" c
 
 Not building: copies of a child's voice, health advice, any promise of emergency rescue.
 
-## Proposed technical design
+## Technical design
 
-Recommended after research. The owners have not confirmed it yet.
+Built and running. The owners still decide the language, the voice and the tablet.
 
 | Part | Choice | Why |
 |---|---|---|
 | Parent's tablet | Native Android app in Kotlin | Reminders must ring offline and return after a restart |
-| Children's side | Web page, with email links as the fallback | iPhone web notifications only work once the page is on the Home Screen |
-| Data and audio | Supabase, Mumbai region | Private storage with links that expire |
-| Speech | Questions voiced once and stored on the tablet | The first version needs no live speech recognition or language model |
+| Children's side | Local web page, opened from a link the server prints | iPhone web notifications only work once the page is on the Home Screen, so the page is the source of truth and notifications are a later extra |
+| Data and audio | Local Node server with Node's built-in SQLite, on one computer, standing in for Supabase | No cloud account or spend in the pilot; the schema is plain SQL that can move to Postgres later |
+| Speech | Questions spoken by the tablet's own voice and cached, with a stored recording taking priority | The first version needs no speech vendor, no live recognition and no language model |
 
 Rules that follow from it:
 
@@ -51,31 +51,31 @@ Rules that follow from it:
 ## Next steps
 
 1. Owners answer the open questions: language, voice, tablet model, and one or two parents per home.
-2. Build the offline core first: schedules, missed reminders, consent, the recording outbox. In progress.
-3. Then alarms, recording and the screens; test on the chosen tablet.
+2. Try it on a real tablet: the alarm after a reboot, the sound level in a room, and the battery manager on the chosen model.
+3. Check one voice note recorded in a browser (WebM or MP4) plays on the frame; only AAC has been proved so far.
+4. Then decide whether to make a second version, and only later think about a frame of our own.
 
 ## How to run it
 
-Toolchain lives outside the repo at `C:\Users\shash\android-tools` (JDK 17, Android SDK 35, Gradle 8.13). The environment script is `C:\Users\shash\android-tools\env.sh`; it trusts the Windows certificate store because this machine's HTTPS is re-signed.
-
 ```bash
-source /c/Users/shash/android-tools/env.sh
-cd android
-./gradlew :core:test          # rules only, no emulator needed
-./gradlew :app:assembleDebug  # builds the APK
-./gradlew --stop              # free the Gradle daemons when done
-
-# On the emulator (a real tablet on USB works the same way):
-adb -s 127.0.0.1:5555 install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s 127.0.0.1:5555 reverse tcp:8787 tcp:8787   # after every emulator restart
+./scripts/test.sh          # server tests, the 64 rules tests and an Android build
+./scripts/start.sh         # the server, a family page link and a pairing code
+./scripts/start.sh --demo  # the same, with clearly made-up demo content
 ```
-The app talks to `http://127.0.0.1:8787` in debug builds. The server prints a family page link and a one-time tablet pairing code when it starts; enter the code in Settings on the tablet.
+
+The server needs Node 24 or newer and nothing else. A clone with no Android tools still runs the server; `scripts/test.sh` prints exactly what it skipped and why. On this PC the Android tools are outside the repo: source `/c/Users/shash/android-tools/env.sh` before Gradle, or let `scripts/test.sh` find it.
+
+`scripts/start.sh` reverses port 8787 and installs the debug APK when an adb device is attached. The app talks to `http://127.0.0.1:8787` in debug builds. Enter the pairing code on the tablet within fifteen minutes; it works once.
 
 ## Daily log
 
 Newest first. One entry per day, with a line for each push: what changed, why, and anything left broken or unfinished.
 
 ### 2026-12-26
+
+- Merged the server and web branches into this one. The app treats a 410 upload as deleted, stops retrying and removes its copy.
+- Added `scripts/start.sh` (server, family link, pairing code, and the adb reverse and install when a tablet is attached), `scripts/test.sh` (server tests, rules tests, Android build, one pass/fail line), `scripts/start.sh --demo` with a seeded made-up home, and a CI workflow for the server and Android jobs. The Windows certificate setting moved out of the repo to this PC's Gradle settings, so Linux CI is clean.
+- Corrected this page and the README: the design table now describes the local server and web page that exist, not a future Supabase setup, and the run instructions match the scripts.
 
 - Added the local server (`server/`, Node's built-in SQLite, no packages to install) and the family web page (`web/`): play answers, send voice notes, see reminder results, set times, pair a frame, invite family. 11 server tests pass. Runs on this computer only. It stands in for Supabase, which has not been set up.
 - Added a one-line log when the app rings itself; it is how the three-sounds check was counted and costs nothing in normal use.
@@ -104,6 +104,7 @@ Written by `scripts/home-repo.sh`. Do not edit by hand.
 .githooks/pre-commit
 .githooks/pre-push
 .github/workflows/home-repo.yml
+.github/workflows/tests.yml
 .gitignore
 CLAUDE.md
 HOME_REPO.md
@@ -160,9 +161,12 @@ docs/design.md
 docs/manual-test.md
 docs/plan.md
 scripts/home-repo.sh
+scripts/start.sh
+scripts/test.sh
 server/app.mjs
 server/package.json
 server/schema.sql
+server/seed.mjs
 server/start.mjs
 server/test/server.test.mjs
 web/app.js
