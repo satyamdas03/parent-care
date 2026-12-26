@@ -169,6 +169,13 @@ class ParentCareService(
         mapOf(Keys.RECORDING_ID to recordingId, Keys.REASON to reason),
     )
 
+    /** The server said this recording is gone for good; never retry it. */
+    @Synchronized
+    fun markUploadGone(recordingId: String) = append(
+        EventType.RECORDING_DELETED,
+        mapOf(Keys.RECORDING_ID to recordingId),
+    )
+
     @Synchronized
     fun nextReminderAt(plan: ReminderPlan): Instant? = Schedule.nextFor(plan, clock.now(), clock.zone())
 

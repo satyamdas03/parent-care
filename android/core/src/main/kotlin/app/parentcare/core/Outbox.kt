@@ -2,6 +2,10 @@ package app.parentcare.core
 
 sealed interface UploadResult {
     data object Success : UploadResult
+
+    /** The server will never accept this recording again (410): stop retrying. */
+    data object Gone : UploadResult
+
     data class Failure(val reason: String) : UploadResult
 }
 
@@ -29,6 +33,7 @@ class OutboxProcessor(private val service: ParentCareService) {
             }
             when (result) {
                 is UploadResult.Success -> service.markUploaded(entry.recordingId)
+                is UploadResult.Gone -> service.markUploadGone(entry.recordingId)
                 is UploadResult.Failure -> service.markUploadFailed(entry.recordingId, result.reason)
             }
         }

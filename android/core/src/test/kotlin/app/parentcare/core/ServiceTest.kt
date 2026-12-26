@@ -179,6 +179,18 @@ class OutboxTest {
     }
 
     @Test
+    fun aGoneRecordingIsMarkedDeletedAndNeverRetried() {
+        val service = serviceWithAnswer()
+        var calls = 0
+        OutboxProcessor(service).flush { calls++; UploadResult.Gone }
+        assertEquals(OutboxStatus.DELETED, service.state().outbox.values.single().status)
+        assertTrue(service.pendingUploads().isEmpty())
+
+        OutboxProcessor(service).flush { calls++; UploadResult.Success }
+        assertEquals("a 410 must not come back as a retry", 1, calls)
+    }
+
+    @Test
     fun theNoUploaderNeverClaimsSuccess() {
         val service = serviceWithAnswer()
         OutboxProcessor(service).flush(NoUploader)

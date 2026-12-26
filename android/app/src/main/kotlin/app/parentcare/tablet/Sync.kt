@@ -55,9 +55,17 @@ class HttpUploader(
                 files.sidecar(entry.recordingId.removeSuffix(".aac")).delete()
                 UploadResult.Success
             } else {
-                // 403: the server has not seen consent yet; the entry stays queued.
-                // 409: this recording id belongs to another home; nothing was saved.
                 when (code) {
+                    410 -> {
+                        // Deleted on the server: drop our copy so it cannot be
+                        // retried every minute for ever.
+                        source.delete()
+                        File(files.sent, entry.fileName).delete()
+                        files.sidecar(entry.recordingId.removeSuffix(".aac")).delete()
+                        UploadResult.Gone
+                    }
+                    // 403: the server has not seen consent yet; the entry stays queued.
+                    // 409: this recording id belongs to another home; nothing was saved.
                     403 -> UploadResult.Failure("server has not seen consent yet")
                     409 -> UploadResult.Failure("recording id belongs to another home")
                     else -> UploadResult.Failure("HTTP $code")
