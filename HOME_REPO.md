@@ -77,6 +77,8 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
+- Brought `docs/design.md` in line with what was built: the local pilot server, the server-owned reminder list and pairing code, notifications only when the app is not in front, three sounds per dose, five-minute recordings in ADTS, orphan recovery, and the 403/409 upload rules.
+
 - Tested on the emulator: two reminders from the family page showed one after the other; a reboot re-armed the question alarm and both reminder alarms; withdrawal deleted local pending and sent files, stopped uploads, purged the server copy and left "Recording is off" on screen. Results and remaining gaps in `docs/manual-test.md`.
 - Redesigned the parent screens: full-bleed photo with a large clock and date, 52 sp questions on a warm background, one main action about 200 dp tall, a red recording state, hidden system bars, and Settings behind a three-second press. The app rings itself when it is in front instead of covering its own buttons with a notification. Multiple reminders come from the family page as a list. Pairing is now a one-time code; the tablet never receives a family token.
 - Ran the full loop on the emulator: consent, reminder, Done, spoken question, recording, upload, and a child's voice note downloaded and played. Details and the list of what is still untested are in `docs/manual-test.md`.
