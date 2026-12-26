@@ -8,23 +8,35 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import app.parentcare.core.ConsentStatus
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -37,17 +49,20 @@ class MainActivity : Activity() {
     )
 
     private lateinit var photo: ImageView
+    private lateinit var overlay: LinearLayout
+    private lateinit var clock: TextView
+    private lateinit var dateText: TextView
     private lateinit var message: TextView
     private lateinit var primary: Button
     private lateinit var secondary: Button
     private lateinit var muteButton: Button
+    private lateinit var settingsHotspot: TextView
 
     private lateinit var recorder: Recorder
     private var voice: PromptVoice? = null
 
     private var recordingId: String? = null
     private var recordingQuestionId: String? = null
-    private var warnedLongRecording = false
     private var lastPrimaryTap = 0L
 
     private var panelKey: String? = null
@@ -57,13 +72,19 @@ class MainActivity : Activity() {
     private val autoStop = Runnable { if (recordingId != null) stopRecording() }
     private val longWarning = Runnable {
         if (recordingId != null) {
-            warnedLongRecording = true
-            message.text = getString(R.string.recording_warning)
+            notice = getString(R.string.recording_warning)
+            noticeUntil = System.currentTimeMillis() + 8_000
+            message.text = notice
         }
+    }
+
+    private val openSettings = Runnable {
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
 
     private val ticker = object : Runnable {
         override fun run() {
+            updateClock()
             refresh()
             handler.postDelayed(this, 30_000)
         }
@@ -93,7 +114,7 @@ class MainActivity : Activity() {
                 index = (index + 1) % photos.size
                 photo.setImageResource(photos[index])
             }
-            handler.postDelayed(this, 8_000)
+            handler.postDelayed(this, 20_000)
         }
     }
 
@@ -103,10 +124,12 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         recorder = Recorder(this, AppGraph.files)
         buildUi()
+        hideSystemBars()
+        updateClock()
         if (AppGraph.service.state().consent != ConsentStatus.ACCEPTED) {
             startActivity(Intent(this, ConsentActivity::class.java))
         }
-        handler.postDelayed(slideshow, 8_000)
+        handler.postDelayed(slideshow, 20_000)
         handler.post(ticker)
         handler.postDelayed(syncTicker, 60_000)
         askForMicIfNeeded()
@@ -114,6 +137,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        AppGraph.appVisible = true
         val filter = IntentFilter(AlarmActions.REFRESH)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(refreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -124,6 +148,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        AppGraph.appVisible = false
         runCatching { unregisterReceiver(refreshReceiver) }
         super.onStop()
     }
@@ -145,6 +170,12 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // A permission dialog or a system bar swipe brings the bars back.
+        if (hasFocus) hideSystemBars()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         refresh()
@@ -158,73 +189,142 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         player.stop()
+        Chime.stop()
         voice?.shutdown()
         voice = null
         super.onDestroy()
     }
 
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            runCatching {
+                window.insetsController?.let {
+                    it.hide(WindowInsets.Type.systemBars())
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                )
+        }
+    }
+
     // ---- screen -------------------------------------------------------------
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(12), dp(24), dp(16))
-            setBackgroundColor(Color.WHITE)
-        }
-
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val settings = Button(this).apply {
-            text = getString(R.string.settings)
-            textSize = 14f
-            isAllCaps = false
-            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-        }
-        muteButton = Button(this).apply {
-            textSize = 22f
-            isAllCaps = false
-            minHeight = dp(140)
-            minWidth = dp(220)
-            setOnClickListener { toggleMute() }
-        }
-        top.addView(settings, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        top.addView(muteButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(140)))
-        root.addView(top)
+        val root = FrameLayout(this).apply { setBackgroundColor(WARM) }
 
         photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageResource(photos[0])
             contentDescription = getString(R.string.placeholder_photo)
         }
-        root.addView(photo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(photo, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
 
-        message = TextView(this).apply {
-            textSize = 44f
+        overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(36), dp(24), dp(36), dp(28))
+        }
+        root.addView(overlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+
+        val top = FrameLayout(this)
+        settingsHotspot = TextView(this).apply {
+            text = "i"
+            textSize = 18f
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(12))
-            setTextColor(Color.rgb(20, 20, 20))
+            setTextColor(Color.parseColor("#6B5A45"))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#33FFFFFF"))
+                setStroke(dp(1), Color.parseColor("#556B5A45"))
+            }
+            alpha = 0.55f
+            contentDescription = getString(R.string.settings_hold)
+            setOnTouchListener(holdToOpenSettings())
         }
-        root.addView(message, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        top.addView(settingsHotspot, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.START or Gravity.CENTER_VERTICAL))
 
-        primary = Button(this).apply {
-            textSize = 34f
-            isAllCaps = false
-            minHeight = dp(200)
-        }
-        root.addView(primary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        secondary = Button(this).apply {
+        muteButton = Button(this).apply {
             textSize = 24f
             isAllCaps = false
+            minHeight = dp(120)
+            minWidth = dp(220)
+            setTextColor(INK)
+            stateListAnimator = null
+            setOnClickListener { toggleMute() }
+        }
+        styleSecondary(muteButton)
+        top.addView(muteButton, FrameLayout.LayoutParams(dp(260), dp(120), Gravity.END or Gravity.CENTER_VERTICAL))
+        overlay.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)))
+
+        clock = TextView(this).apply {
+            textSize = 96f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setShadowLayer(10f, 0f, 2f, Color.parseColor("#99000000"))
+        }
+        overlay.addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        dateText = TextView(this).apply {
+            textSize = 30f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setShadowLayer(8f, 0f, 1f, Color.parseColor("#99000000"))
+        }
+        overlay.addView(dateText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        overlay.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+
+        message = TextView(this).apply {
+            textSize = 52f
+            gravity = Gravity.CENTER
+            setTextColor(INK)
+            setLineSpacing(0f, 1.15f)
+            setPadding(0, dp(8), 0, dp(20))
+        }
+        overlay.addView(message, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        primary = Button(this).apply {
+            textSize = 38f
+            isAllCaps = false
+            minHeight = dp(210)
+            stateListAnimator = null
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        overlay.addView(primary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        secondary = Button(this).apply {
+            textSize = 26f
+            isAllCaps = false
             minHeight = dp(130)
+            stateListAnimator = null
             visibility = View.GONE
         }
-        root.addView(secondary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        overlay.addView(secondary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         setContentView(root)
+    }
+
+    private fun updateClock() {
+        if (!::clock.isInitialized) return
+        val time = LocalTime.now().format(DateTimeFormatter.ofPattern(getString(R.string.clock_format), Locale.getDefault()))
+        val day = LocalDate.now().format(DateTimeFormatter.ofPattern(getString(R.string.date_format), Locale.getDefault()))
+        clock.text = time
+        dateText.text = day
     }
 
     private fun refresh() {
@@ -235,8 +335,15 @@ class MainActivity : Activity() {
         if (noticeActive) message.text = notice
 
         if (recordingId != null) {
+            panelKey = null
             photo.visibility = View.GONE
+            overlay.setBackgroundColor(WARM)
+            clock.visibility = View.GONE
+            dateText.visibility = View.GONE
+            message.visibility = View.VISIBLE
+            message.textSize = 48f
             primary.visibility = View.VISIBLE
+            stylePrimary(primary, RECORDING)
             primary.text = getString(R.string.stop)
             primary.setOnClickListener { guarded { stopRecording() } }
             secondary.visibility = View.GONE
@@ -245,6 +352,7 @@ class MainActivity : Activity() {
         }
 
         if (state.consent != ConsentStatus.ACCEPTED) {
+            panelKey = null
             showConsentPanel(state)
             return
         }
@@ -273,19 +381,25 @@ class MainActivity : Activity() {
     }
 
     private fun showPhoto(state: app.parentcare.core.State, noticeActive: Boolean) {
+        panelKey = null
         photo.visibility = View.VISIBLE
+        overlay.setBackgroundColor(Color.TRANSPARENT)
+        clock.visibility = View.VISIBLE
+        dateText.visibility = View.VISIBLE
+        message.textSize = 40f
         secondary.visibility = View.GONE
         primary.visibility = View.GONE
         if (!noticeActive) message.text = if (state.muted) getString(R.string.muted_banner) else ""
 
-        val playing = AppGraph.sync.pendingVoiceNote()
-        if (playing != null) {
-            val id = playing.nameWithoutExtension
+        val note = AppGraph.sync.pendingVoiceNote()
+        if (note != null) {
+            val id = note.nameWithoutExtension
             val alreadyPlayed = id in AppGraph.service.state().clipsPlayed
             primary.visibility = View.VISIBLE
+            stylePrimary(primary, ACTION)
             primary.text = getString(if (alreadyPlayed) R.string.replay_message else R.string.play_message)
             primary.setOnClickListener {
-                player.play(playing, onStarted = {
+                player.play(note, onStarted = {
                     AppGraph.service.markClipPlayed(id)
                     AppGraph.background { AppGraph.sync.pushEvents() }
                 }, onFinished = { refresh() })
@@ -295,7 +409,12 @@ class MainActivity : Activity() {
 
     private fun showConsentPanel(state: app.parentcare.core.State) {
         photo.visibility = View.GONE
+        overlay.setBackgroundColor(WARM)
+        clock.visibility = View.GONE
+        dateText.visibility = View.GONE
+        message.textSize = 44f
         primary.visibility = View.VISIBLE
+        stylePrimary(primary, ACTION)
         primary.text = getString(R.string.consent_open)
         primary.setOnClickListener { startActivity(Intent(this, ConsentActivity::class.java)) }
         secondary.visibility = View.GONE
@@ -306,12 +425,19 @@ class MainActivity : Activity() {
 
     private fun showQuestion(prompt: Prompt, muted: Boolean) {
         photo.visibility = View.GONE
+        overlay.setBackgroundColor(WARM)
+        clock.visibility = View.GONE
+        dateText.visibility = View.GONE
+        message.visibility = View.VISIBLE
+        message.textSize = 52f
         primary.visibility = View.VISIBLE
+        stylePrimary(primary, ACTION)
         primary.text = getString(R.string.answer)
         primary.setOnClickListener { guarded { startRecording(prompt.id) } }
         secondary.visibility = View.VISIBLE
+        styleSecondary(secondary)
         secondary.text = getString(R.string.hear_again)
-        secondary.setOnClickListener { playPrompt(prompt, markPlayed = true) }
+        secondary.setOnClickListener { guarded { playPrompt(prompt, markPlayed = true) } }
         message.text = prompt.text
         if (muted) message.append("\n\n" + getString(R.string.muted_banner))
 
@@ -342,14 +468,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showReminder(reminderId: String, date: java.time.LocalDate, alreadyShown: Boolean) {
+    private fun showReminder(reminderId: String, date: LocalDate, alreadyShown: Boolean) {
         photo.visibility = View.GONE
+        overlay.setBackgroundColor(WARM)
+        clock.visibility = View.GONE
+        dateText.visibility = View.GONE
+        message.visibility = View.VISIBLE
+        message.textSize = 52f
         primary.visibility = View.VISIBLE
+        stylePrimary(primary, ACTION)
         primary.text = getString(R.string.done)
         primary.setOnClickListener {
             guarded {
                 AppGraph.service.markReminderDone(reminderId, date)
                 AppGraph.scheduler.cancelRepeats()
+                Chime.stop()
                 getSystemService(NotificationManager::class.java).cancel(Notifications.id(reminderId))
                 AppGraph.rearm()
                 showNotice(getString(R.string.marked_done))
@@ -358,8 +491,7 @@ class MainActivity : Activity() {
             }
         }
         secondary.visibility = View.GONE
-        val name = reminderName(reminderId)
-        message.text = "$name\n${getString(R.string.notif_medicine_text)}"
+        message.text = "${reminderName(reminderId)}\n\n${getString(R.string.notif_medicine_text)}"
 
         val key = "r:$reminderId:$date"
         if (panelKey != key) {
@@ -383,17 +515,30 @@ class MainActivity : Activity() {
         block()
     }
 
-    private fun showNotice(text: String, millis: Long = 5_000) {
+    private fun showNotice(text: String, millis: Long = 6_000) {
         notice = text
         noticeUntil = System.currentTimeMillis() + millis
         message.text = text
+        message.visibility = View.VISIBLE
     }
 
     private fun toggleMute() {
         val state = AppGraph.service.state()
-        AppGraph.service.setMuted(!state.muted)
-        if (!state.muted) player.stop()
-        notice = null
+        val muting = !state.muted
+        if (muting && recordingId != null) {
+            recordingId = null
+            recordingQuestionId = null
+            handler.removeCallbacks(autoStop)
+            handler.removeCallbacks(longWarning)
+            recorder.cancel()
+            showNotice(getString(R.string.recording_stopped_muted), 8_000)
+        }
+        AppGraph.service.setMuted(muting)
+        if (muting) {
+            player.stop()
+            Chime.stop()
+        }
+        if (recordingId == null) notice = null
         refresh()
         AppGraph.background { AppGraph.sync.pushEvents() }
     }
@@ -401,24 +546,23 @@ class MainActivity : Activity() {
     private fun startRecording(questionId: String) {
         val state = AppGraph.service.state()
         if (!state.canRecord) {
-            message.text = getString(
-                if (state.consent != ConsentStatus.ACCEPTED) R.string.consent_needed else R.string.muted_banner,
+            showNotice(
+                getString(if (state.consent != ConsentStatus.ACCEPTED) R.string.consent_needed else R.string.muted_banner),
             )
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
-            message.text = getString(R.string.no_mic_permission)
+            showNotice(getString(R.string.no_mic_permission))
             return
         }
         val id = AppGraph.service.beginAnswer() ?: return
         if (!recorder.start(id, questionId)) {
-            message.text = getString(R.string.record_failed)
+            showNotice(getString(R.string.record_failed))
             return
         }
         recordingId = id
         recordingQuestionId = questionId
-        warnedLongRecording = false
         notice = null
         handler.postDelayed(autoStop, 300_000)
         handler.postDelayed(longWarning, 270_000)
@@ -459,6 +603,35 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private var settingsHeld = false
+
+    private fun holdToOpenSettings() = View.OnTouchListener { view, event ->
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                view.isPressed = true
+                settingsHeld = true
+                handler.postDelayed(openSettings, 3_000)
+                true
+            }
+            MotionEvent.ACTION_UP -> {
+                view.isPressed = false
+                if (settingsHeld) {
+                    handler.removeCallbacks(openSettings)
+                    settingsHeld = false
+                    Toast.makeText(this, R.string.settings_hold, Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                view.isPressed = false
+                settingsHeld = false
+                handler.removeCallbacks(openSettings)
+                true
+            }
+            else -> false
+        }
+    }
+
     private fun askForMicIfNeeded() {
         if (AppGraph.service.state().consent != ConsentStatus.ACCEPTED) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -466,7 +639,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private var askedForNotifications = false
+
     private fun askForNotificationPermissionOnce() {
+        if (askedForNotifications) return
+        askedForNotifications = true
         if (Build.VERSION.SDK_INT < 33) return
         if (AppGraph.service.state().consent != ConsentStatus.ACCEPTED) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -474,9 +651,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun stylePrimary(button: Button, color: Int) {
+        button.backgroundTintList = ColorStateList.valueOf(color)
+        button.setTextColor(Color.WHITE)
+        button.stateListAnimator = null
+    }
+
+    private fun styleSecondary(button: Button) {
+        button.backgroundTintList = ColorStateList.valueOf(SOFT)
+        button.setTextColor(INK)
+        button.stateListAnimator = null
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        private val WARM = Color.parseColor("#FBF6EC")
+        private val INK = Color.parseColor("#241C14")
+        private val ACTION = Color.parseColor("#2E6B4F")
+        private val RECORDING = Color.parseColor("#A63D2F")
+        private val SOFT = Color.parseColor("#EAE0CF")
         const val REQUEST_MIC = 11
         const val REQUEST_NOTIFICATIONS = 12
     }

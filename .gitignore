@@ -4,6 +4,11 @@
 helper/plan.txt
 helper/findings-helper.md
 helper/src-dpdp/
+helper/shots/
+helper/cookies.txt
+helper/prefs.xml
+helper/*.aac
+helper/*.webm
 
 # Tool state (chat summaries, local logs)
 .remember/

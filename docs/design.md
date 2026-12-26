@@ -20,10 +20,11 @@ The first version is a **pilot build**: three homes, one month, no cloud account
 - A consent screen the parent must accept before any recording, and a way to withdraw it.
 - Counts of questions played, questions answered and clips played, plus reminder and upload facts.
 - Survives reboot, app update and time or timezone change.
+- For the pilot only: a small server on one computer and a children's web page, reachable on the same machine or over `adb reverse` from a tablet. It stores the audio, lists the facts, and lets the family set reminder times and leave a voice note.
 
 ### Out of scope, deliberately
 
-No language model, live speech recognition, text to speech service, voice cloning, health advice or rescue promise. No network calls, cloud projects, accounts or deploys. No video call, pill count, SOS or fall detection.
+No language model, live speech recognition, text to speech service, voice cloning, health advice or rescue promise. No cloud projects, accounts or deploys; the pilot server runs locally and binds to `127.0.0.1`. No video call, pill count, SOS or fall detection.
 
 ### Vocabulary
 
@@ -134,6 +135,9 @@ All time arithmetic uses `java.time` with an explicit `ZoneId` from the `Clock`,
 - The pilot declares `USE_EXACT_ALARM` (granted at install on Android 13+). This is acceptable for sideloaded pilot tablets; a Play release would need `SCHEDULE_EXACT_ALARM` with a user grant, or a policy review. A later Play release is **owner decision**.
 - Alarms are re-armed after firing, on `BOOT_COMPLETED`, on `TIME_SET`, on `TIMEZONE_CHANGED`, on `MY_PACKAGE_REPLACED`, and whenever the app opens. Each re-arm recomputes from the current time, so a duplicate re-arm is harmless.
 - Android clears alarms on shutdown. The boot receiver re-creates them. The app must have been launched once since install for the receiver to run.
+- A reminder is identified by its id and the scheduled **local date**, never by an instant, so a timezone change cannot turn one morning into two doses.
+- At most three sounds per dose: the alarm, then two repeats three minutes apart, then silence. The panel stays on screen until Done or until the two-hour grace period ends.
+- A notification is posted only when the app is not in front. When it is, the app shows its own panel and rings a short chime, so a banner never covers the parent's buttons. Kiosk mode can hide notifications entirely, which is why the app screen has to carry the reminder itself.
 
 ### Missed while the tablet was off
 
@@ -146,13 +150,13 @@ Grace period: two hours. **Owner decision** if the pilot wants a different windo
 Flow:
 
 1. The parent presses **Answer**. The app checks `state.canRecord`. If false, it says why and records nothing.
-2. A recording id is generated, the file goes to `files/recordings/pending/<id>.m4a`, and `RECORDING_QUEUED` is appended **when recording stops**, not when it starts. A crash mid-recording leaves no event and no state, only an orphan file that a later sweep can delete.
+2. A recording id is generated, the file goes to `files/recordings/pending/<id>.aac` with a `<id>.q` sidecar holding the question id, and `RECORDING_QUEUED` is appended **when recording stops**, not when it starts. A crash mid-recording leaves an orphan file; at startup it is attached to its question and marked recovered, unless consent was absent or withdrawn, or the file is under a kilobyte. AAC in ADTS, not MP4, so the bytes written before a crash remain decodable.
 3. `OutboxProcessor.flush(uploader)` walks queued entries and calls `uploader.upload(entry)`.
 4. Success appends `RECORDING_UPLOADED`; the app moves the file to `recordings/sent/`. Failure appends `RECORDING_FAILED` with a reason and leaves it queued.
 
 Exactly-once delivery is impossible from the client: a crash between the upload and the log write causes one retry. The contract is **at-least-once with a stable idempotency key**: `entry.recordingId` is that key, and a future server must deduplicate on it. The code must never rely on a second upload not happening.
 
-Uploads run on a single background thread, one at a time, started on app open, after a recording, and when connectivity returns. The first version ships `StubUploader`, which writes an empty marker file under `files/uploaded-stub/` and returns success, so the whole pipeline is exercised without a network. It is clearly named a stub and must not be mistaken for a real uploader.
+Uploads run on a single background thread, one at a time, started on app open, after a recording, and when connectivity returns. A `403` means the server has not yet seen consent, so the entry stays queued and events are pushed first; a `409` means the recording id belongs to another home and nothing was stored, so it is never treated as success. A `2xx` marks the upload and moves the file from pending to sent.
 
 ## 6. Consent and mute
 
@@ -193,9 +197,11 @@ Thin, and deliberately boring:
 - `SettingsActivity` — counts, consent status, withdraw consent, delete recordings, and a clearly marked testing section. Reached by a small, deliberate corner control.
 - `ConsentActivity` — first run only. Big text, one accept button, one "not now".
 - `AlarmScheduler`, `AlarmReceiver`, `BootReceiver`, `TimeChangeReceiver`, `DoneReceiver`.
-- `Recorder` — `MediaRecorder`, AAC in MP4, 16 kHz mono, 32 kbps, 120-second cap.
+- `Recorder` — `MediaRecorder`, AAC in ADTS, 16 kHz mono, 32 kbps, five-minute cap with a soft warning at four and a half minutes and no forced cut.
 - `PromptVoice` — renders a prompt's text to a cached WAV with the device's own TTS so the pipeline is real without a speech vendor. If the engine or language is missing, the app shows the prompt as text and says audio is unavailable. The voice in the pilot is **owner decision**; the child-recorded-voice path is a later swap behind the same interface.
-- `FileEventStore`, file moves, `StubUploader`, `AppGraph` (manual dependency wiring; no DI framework).
+- `FileEventStore`, file moves, `HttpUploader`, `AppGraph` (manual dependency wiring; no DI framework).
+- `Sync` — registration by a one-time pairing code, event push from the last acknowledged index, settings pull, voice-note download, and a purge request that is retried until the server confirms. The family token never reaches the tablet.
+- Settings is behind a three-second press on a small corner control, because it contains withdrawal; the consent text tells the parent exactly how to reach it. The reminder and question editors are debug-only: the family page owns those times.
 
 ### Deployment assumptions
 
@@ -208,6 +214,10 @@ Thin, and deliberately boring:
 | Failure | Behaviour |
 |---|---|
 | Tablet rebooted overnight | Boot receiver reconciles, records missed reminders, re-arms alarms |
+| App killed mid-recording | The orphan `.aac` and its question sidecar are recovered into the outbox at next start, marked recovered |
+| Server has not seen consent (403) | Upload stays queued; events are pushed before the next attempt |
+| Recording id belongs to another home (409) | Treated as a failure, never as stored |
+| Pairing code wrong, expired or too many tries | Plain messages for 401, 429, missing code and no server |
 | Clock or timezone changed | Re-arm recomputes; no duplicate occurrences because keys use scheduled instants |
 | Alarm fires while app is dead | Notification; Done works from the notification without opening the app |
 | WiFi down for days | Recordings stay queued; uploads resume; counts are unaffected |
@@ -224,7 +234,7 @@ Thin, and deliberately boring:
 
 - All rules live in `:core` and are tested on the JVM with `FixedClock`, `InMemoryEventStore` and fake uploader/files. No emulator needed for logic.
 - Every test names a behaviour and a fact, not an implementation.
-- The Android layer is verified by compilation plus a written manual checklist: fresh install consent, reminder at a set minute, Done from notification, recording after reboot, airplane mode, mute, withdraw consent.
+- The Android layer is verified by compilation plus a written manual checklist in `docs/manual-test.md`: fresh install consent, reminder at a set minute, Done from notification, recording after reboot, airplane mode, mute, withdraw consent. That file records what was actually seen and, separately, what was not.
 - What cannot be tested here, and must be reported as untested: surviving a real cheap-tablet battery manager, real 24-hour alarm reliability, real microphone quality in a living room, and the behaviour of a real device-owner lock.
 
 ## 11. Open questions carried from the research

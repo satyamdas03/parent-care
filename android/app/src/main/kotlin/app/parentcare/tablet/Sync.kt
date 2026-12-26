@@ -52,9 +52,16 @@ class HttpUploader(
             if (code in 200..299) {
                 source.copyTo(File(files.sent, entry.fileName), overwrite = true)
                 source.delete()
+                files.sidecar(entry.recordingId.removeSuffix(".aac")).delete()
                 UploadResult.Success
             } else {
-                UploadResult.Failure("HTTP $code")
+                // 403: the server has not seen consent yet; the entry stays queued.
+                // 409: this recording id belongs to another home; nothing was saved.
+                when (code) {
+                    403 -> UploadResult.Failure("server has not seen consent yet")
+                    409 -> UploadResult.Failure("recording id belongs to another home")
+                    else -> UploadResult.Failure("HTTP $code")
+                }
             }
         } catch (e: Throwable) {
             UploadResult.Failure(e.message ?: "upload failed")
@@ -77,27 +84,35 @@ class Sync(
     private val base = BuildConfig.SERVER_URL.trimEnd('/')
 
     /**
-     * A one-time pairing code, not an open door. The server may still accept the
-     * local development code; see server/README.md. The family token never
-     * reaches the tablet.
+     * A one-time pairing code, not an open door. Returns 0 on success, the HTTP
+     * status on refusal (401 wrong code, 429 too many tries), -1 for no server,
+     * -2 when no code has been entered. The family token never reaches the tablet.
      */
-    fun bootstrapIfNeeded(): Boolean {
-        if (settings.deviceToken != null) return true
-        val code = settings.pairingCode ?: "PILOT"
+    fun bootstrapIfNeeded(): Int {
+        if (settings.deviceToken != null) return 0
+        val code = settings.pairingCode
+            ?.uppercase()
+            ?.replace(Regex("\\s+"), "")
+            ?.takeIf { it.isNotEmpty() } ?: return -2
         val body = JSONObject().put("pairingCode", code).toString()
-        val (status, response) = request("POST", "/api/bootstrap", body, null, code) ?: return false
-        if (status !in 200..299) return false
-        val json = runCatching { JSONObject(response) }.getOrNull() ?: return false
-        settings.deviceToken = json.optString("deviceToken").takeIf { it.isNotBlank() }
-        if (json.optString("reminderTime").isNotBlank()) {
-            runCatching { LocalTime.parse(json.optString("reminderTime")) }
-                .getOrNull()?.let { settings.reminderTime = it }
+        val (status, response) = request("POST", "/api/bootstrap", body, null, code) ?: return -1
+        if (status !in 200..299) return status
+        val json = runCatching { JSONObject(response) }.getOrNull() ?: return -1
+        settings.deviceToken = json.optString("deviceToken").takeIf { it.isNotBlank() } ?: return -1
+        applySettings(json)
+        return 0
+    }
+
+    private fun applySettings(json: JSONObject) {
+        json.optJSONArray("reminders")?.let { settings.remindersJson = it.toString() }
+        if (json.optJSONArray("reminders") == null) {
+            runCatching { LocalTime.parse(json.optString("reminderTime")) }.getOrNull()?.let { time ->
+                val name = context.getString(R.string.default_medicine_name)
+                settings.remindersText = "$time $name"
+            }
         }
-        if (json.optString("questionTime").isNotBlank()) {
-            runCatching { LocalTime.parse(json.optString("questionTime")) }
-                .getOrNull()?.let { settings.questionTime = it }
-        }
-        return settings.deviceToken != null
+        runCatching { LocalTime.parse(json.optString("questionTime")) }.getOrNull()
+            ?.let { settings.questionTime = it }
     }
 
     /**
@@ -151,10 +166,7 @@ class Sync(
         val (code, body) = request("GET", "/api/settings", null, token) ?: return false
         if (code !in 200..299) return false
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return false
-        runCatching { LocalTime.parse(json.optString("reminderTime")) }.getOrNull()
-            ?.let { settings.reminderTime = it }
-        runCatching { LocalTime.parse(json.optString("questionTime")) }.getOrNull()
-            ?.let { settings.questionTime = it }
+        json.let { applySettings(it) }
         AppGraph.rearm()
         return true
     }

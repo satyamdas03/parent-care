@@ -210,18 +210,21 @@ class ParentCareService(
      */
     @Synchronized
     fun reconcile(plan: ReminderPlan, now: Instant = clock.now()): List<ReminderKey> {
+        startIfNeeded() // no entry point can forget the install floor
         val state = state()
         val previous = state.lastReconciledAt
         val floor = state.startedAt
+        val clockWentBack = previous != null && previous.isAfter(now)
         var start = when {
             previous == null -> floor ?: now
-            previous.isAfter(now) -> now                       // clock jumped backwards
+            clockWentBack -> now                              // clock jumped backwards
             previous.isBefore(now.minus(maxLookback)) -> now.minus(maxLookback)
             else -> previous
         }
-        if (floor != null && start.isBefore(floor)) start = floor
+        if (!clockWentBack && floor != null && start.isBefore(floor)) start = floor
         val missed = mutableListOf<ReminderKey>()
-        for (occurrence in Schedule.occurrencesFor(plan, start, now, clock.zone())) {
+        // One second of overlap so a dose at the exact mark is never skipped.
+        for (occurrence in Schedule.occurrencesFor(plan, start.minusSeconds(1), now, clock.zone())) {
             val key = ReminderKey(occurrence.reminder.id, occurrence.localDate)
             val record = state.reminders[key]
             if (record?.doneAt != null || record?.missedAs != null) continue
@@ -238,7 +241,10 @@ class ParentCareService(
             )
             missed += key
         }
-        val mark = now.minus(grace).let { if (floor != null && it.isBefore(floor)) floor else it }
+        val mark = when {
+            clockWentBack -> now
+            else -> now.minus(grace).let { if (floor != null && it.isBefore(floor)) floor else it }
+        }
         append(EventType.RECONCILED, at = mark)
         return missed
     }

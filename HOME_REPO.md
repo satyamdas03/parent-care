@@ -4,9 +4,9 @@ The one page to read before working on this repo. It says what we are building, 
 
 ## Current status
 
-**Phase:** building stage 1. The core rules are tested and the Android app builds. The local server and the children's page are next.
+**Phase:** stage 1 runs end to end on the emulator. The tablet records and uploads, the family API returns a voice note, and the tablet plays it. Not yet tried on a real tablet, through a reboot, or with a WebM voice note from a browser.
 
-**In the repo today:** this page, the README, the checks that keep this page current, the design and plan under `docs/`, the offline rules in `android/core` with 50 passing JVM tests, and the Android app in `android/app`.
+**In the repo today:** this page, the README, the checks that keep this page current, the design, plan and manual test notes under `docs/`, the offline rules in `android/core` with 63 passing JVM tests, and the Android app in `android/app`.
 
 ## What we are building
 
@@ -63,7 +63,13 @@ source /c/Users/shash/android-tools/env.sh
 cd android
 ./gradlew :core:test          # rules only, no emulator needed
 ./gradlew :app:assembleDebug  # builds the APK
+./gradlew --stop              # free the Gradle daemons when done
+
+# On the emulator (a real tablet on USB works the same way):
+adb -s 127.0.0.1:5555 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s 127.0.0.1:5555 reverse tcp:8787 tcp:8787   # after every emulator restart
 ```
+The app talks to `http://127.0.0.1:8787` in debug builds. The server prints a family page link and a one-time tablet pairing code when it starts; enter the code in Settings on the tablet.
 
 ## Daily log
 
@@ -72,7 +78,13 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 ### 2026-12-26
 
 - Added the local server (`server/`, Node's built-in SQLite, no packages to install) and the family web page (`web/`): play answers, send voice notes, see reminder results, set times, pair a frame, invite family. 11 server tests pass. Runs on this computer only. It stands in for Supabase, which has not been set up.
-- Fixed the review findings in both core and app: withdrawal now deletes sent copies and blocks any upload after it, a late upload ack cannot revive a deleted recording, a dose before first launch is never reported as missed, Done after "no response" counts once as done, the first Done timestamp is kept, recovery is judged by the permission at recording start, carriage returns survive the log, a complete tail without a newline is kept, and `dueNow` answers what should be on screen after a late boot. The app also repaints on a timer and on alarm broadcasts, repeats are no longer cancelled by a re-arm, and there are three sounds per dose at most. 63 JVM tests pass.
+- Added a one-line log when the app rings itself; it is how the three-sounds check was counted and costs nothing in normal use.
+- Finished the device checklist: a dose chimed exactly three times, three minutes apart, then stopped; muting during a recording cancelled it with no file and no queued answer; two child voice notes played oldest first.
+- Brought `docs/design.md` in line with what was built: the local pilot server, the server-owned reminder list and pairing code, notifications only when the app is not in front, three sounds per dose, five-minute recordings in ADTS, orphan recovery, and the 403/409 upload rules.
+- Tested on the emulator: two reminders from the family page showed one after the other; a reboot re-armed the question alarm and both reminder alarms; withdrawal deleted local pending and sent files, stopped uploads, purged the server copy and left "Recording is off" on screen. Results and remaining gaps in `docs/manual-test.md`.
+- Redesigned the parent screens: full-bleed photo with a large clock and date, 52 sp questions on a warm background, one main action about 200 dp tall, a red recording state, hidden system bars, and Settings behind a three-second press. The app rings itself when it is in front instead of covering its own buttons with a notification. Multiple reminders come from the family page as a list. Pairing is now a one-time code; the tablet never receives a family token.
+- Ran the full loop on the emulator: consent, reminder, Done, spoken question, recording, upload, and a child's voice note downloaded and played. Details and the list of what is still untested are in `docs/manual-test.md`.
+- Fixed the review findings in both core and app: withdrawal now deletes sent copies and blocks any upload after it, a late upload ack cannot revive a deleted recording, a dose before first launch is never reported as missed, Done after "no response" counts once as done, the first Done timestamp is kept, recovery is judged by the permission at recording start, carriage returns survive the log, a complete tail without a newline is kept, and `dueNow` answers what should be on screen after a late boot. 63 JVM tests pass.
 - Added the Android app in `android/app`: consent screen, photo frame with placeholder images, spoken daily question from the device's own voice, answer recording only on a button press, medicine reminder with Done in the notification and on screen, mute, counts, and settings. Alarms use `setAlarmClock`, re-arm after boot, time change and app update. `assembleDebug` succeeds and produces a 927 KB APK. Not yet run on a device.
 - Added the offline rules in `android/core`: append-only event log with a tail repair and checksum, schedule maths, consent and mute, missed reminders split into "tablet was off" and "shown, no response", the recording gate and the upload outbox. 50 JVM tests pass.
 - Added `docs/design.md` (scope, the event log, alarm and consent decisions, failure table) and `docs/plan.md` (test-first tasks from toolchain to screens).
@@ -103,6 +115,7 @@ android/app/src/debug/res/xml/network_security_config.xml
 android/app/src/main/AndroidManifest.xml
 android/app/src/main/assets/prompts/en/prompts.tsv
 android/app/src/main/kotlin/app/parentcare/tablet/AlarmScheduler.kt
+android/app/src/main/kotlin/app/parentcare/tablet/Chime.kt
 android/app/src/main/kotlin/app/parentcare/tablet/ConsentActivity.kt
 android/app/src/main/kotlin/app/parentcare/tablet/MainActivity.kt
 android/app/src/main/kotlin/app/parentcare/tablet/Notifications.kt
@@ -144,6 +157,7 @@ android/gradlew
 android/gradlew.bat
 android/settings.gradle.kts
 docs/design.md
+docs/manual-test.md
 docs/plan.md
 scripts/home-repo.sh
 server/app.mjs

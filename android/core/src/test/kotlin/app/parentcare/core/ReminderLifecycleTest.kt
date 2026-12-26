@@ -1,6 +1,7 @@
 package app.parentcare.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,7 +97,7 @@ class ReminderLifecycleTest {
         service.reconcile(plan)
         clock.setNow(at("2026-12-26T02:00:00Z"))
         assertTrue(service.reconcile(plan).isEmpty())
-        assertTrue(service.state().lastReconciledAt!!.isBefore(at("2026-12-26T02:00:00Z")))
+        assertFalse(service.state().lastReconciledAt!!.isAfter(at("2026-12-26T02:00:00Z")))
     }
 
     @Test

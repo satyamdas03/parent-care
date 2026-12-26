@@ -32,7 +32,10 @@ class PromptVoice(context: Context) {
     }
 
     private val languageTag: String
-        get() = if (AppGraph.settings.promptLanguage == "hi") "hi-IN" else "en-IN"
+        get() {
+            val code = AppGraph.settings.promptLanguage
+            return if (code == "en") "en-IN" else "$code-IN"
+        }
 
     /**
      * Priority: a stored recording for this prompt, then the cached rendering,
