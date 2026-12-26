@@ -44,6 +44,9 @@ export function createApp({ dataDir, now = () => new Date() }) {
   db.exec('pragma journal_mode = wal; pragma foreign_keys = on;');
   db.exec(fs.readFileSync(path.join(here, 'schema.sql'), 'utf8'));
   // Databases made before the consent ordering rule need the new column.
+  if (!db.prepare('pragma table_info(recordings)').all().some((c) => c.name === 'mime')) {
+    db.exec("alter table recordings add column mime text not null default 'audio/aac'");
+  }
   if (!db.prepare('pragma table_info(recordings)').all().some((c) => c.name === 'event_seq')) {
     db.exec('alter table recordings add column event_seq integer not null default 0');
     // Rows from before this rule are treated as arriving now, so an upgrade
@@ -352,9 +355,9 @@ export function createApp({ dataDir, now = () => new Date() }) {
     ['POST', '/api/family/pairing-code', (req, res) => json(res, 200, issueCode(family(req), 'device'))],
     ['POST', '/api/family/invite', (req, res) => json(res, 200, issueCode(family(req), 'family'))],
     ['GET', '/api/family/recordings/:id/audio', (req, res, id) => {
-      const row = sql('select id from recordings where id = ? and home_id = ? and deleted_at is null').get(id, family(req));
+      const row = sql('select mime from recordings where id = ? and home_id = ? and deleted_at is null').get(id, family(req));
       if (!row) throw new HttpError(404, 'Not found.');
-      sendAudio(req, res, recordingFile(id), 'audio/aac');
+      sendAudio(req, res, recordingFile(id), row.mime || 'audio/aac');
     }],
     ['DELETE', '/api/family/recordings/:id', (req, res, id) => {
       if (!deleteRecording(family(req), id)) throw new HttpError(404, 'Not found.');

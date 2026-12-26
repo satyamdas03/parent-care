@@ -55,32 +55,51 @@ event('REMINDER_DONE', { reminderId: 'demo-morning', localDate: today }, 118);
 
 // A short gentle tone as the child's voice note. WAV keeps the demo playable
 // without an audio encoder; the note row carries its own mime type.
-const noteId = 'demo-note-made-up';
-const rate = 8_000;
-const seconds = 1.2;
-const samples = Math.floor(rate * seconds);
-const pcm = Buffer.alloc(samples * 2);
-for (let i = 0; i < samples; i += 1) {
-  const value = Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 3_000);
-  pcm.writeInt16LE(value, i * 2);
+function tone(frequency, seconds) {
+  const rate = 8_000;
+  const samples = Math.floor(rate * seconds);
+  const pcm = Buffer.alloc(samples * 2);
+  for (let i = 0; i < samples; i += 1) {
+    const value = Math.round(Math.sin((2 * Math.PI * frequency * i) / rate) * 3_000);
+    pcm.writeInt16LE(value, i * 2);
+  }
+  const wav = Buffer.alloc(44 + pcm.length);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + pcm.length, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(pcm.length, 40);
+  pcm.copy(wav, 44);
+  return wav;
 }
-const wav = Buffer.alloc(44 + pcm.length);
-wav.write('RIFF', 0);
-wav.writeUInt32LE(36 + pcm.length, 4);
-wav.write('WAVEfmt ', 8);
-wav.writeUInt32LE(16, 16);
-wav.writeUInt16LE(1, 20);
-wav.writeUInt16LE(1, 22);
-wav.writeUInt32LE(rate, 24);
-wav.writeUInt32LE(rate * 2, 28);
-wav.writeUInt16LE(2, 32);
-wav.writeUInt16LE(16, 34);
-wav.write('data', 36);
-wav.writeUInt32LE(pcm.length, 40);
-pcm.copy(wav, 44);
+
+const noteId = 'demo-note-made-up';
+const wav = tone(440, 1.2);
 fs.writeFileSync(path.join(dir, 'voice-notes', `${noteId}.audio`), wav);
 db.prepare('insert into voice_notes (id, home_id, recorded_at, mime, bytes) values (?, ?, ?, ?, ?)')
   .run(noteId, home, new Date(now.getTime() - 30 * 60_000).toISOString(), 'audio/wav', wav.length);
+
+// A made-up answer, so the demo opens on the feature the page exists for.
+// It is a tone, not a voice, and the page says so above everything.
+const answerId = 'demo-answer-made-up';
+const answer = tone(523, 1.6);
+fs.mkdirSync(path.join(dir, 'recordings'), { recursive: true });
+fs.writeFileSync(path.join(dir, 'recordings', `${answerId}.aac`), answer);
+db.prepare(`insert into recordings (id, home_id, question_id, recorded_at, received_at, bytes, mime)
+  values (?, ?, ?, ?, ?, ?, ?)`).run(
+  answerId, home, `${today}#p2`, new Date(now.getTime() - 45 * 60_000).toISOString(),
+  new Date(now.getTime() - 44 * 60_000).toISOString(), answer.length, 'audio/wav',
+);
+event('RECORDING_QUEUED', {
+  recordingId: answerId, fileName: `${answerId}.aac`, questionId: `${today}#p2`,
+}, 44);
 
 // The family page counts a note as played from this event.
 event('CLIP_PLAYED', { clipId: noteId }, 25);

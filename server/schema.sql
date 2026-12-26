@@ -45,6 +45,7 @@ create table if not exists recordings (
   received_at text not null,
   recovered integer not null default 0,
   bytes integer not null,
+  mime text not null default 'audio/aac',
   -- The highest event number in the home when this audio arrived. A later
   -- withdrawal has a higher number, so this recording must then be deleted.
   event_seq integer not null default 0,

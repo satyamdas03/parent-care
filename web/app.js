@@ -134,9 +134,9 @@ $('photo-input').onchange = async (event) => {
 // ---- drawing ---------------------------------------------------------------------
 
 const EMPTY = {
-  not_accepted: 'Waiting for your parent to agree to recording on the frame',
-  withdrawn: 'Your parent has turned recording off',
-  accepted: 'No answers yet',
+  not_accepted: 'Waiting for your parent to agree to recording on the frame.',
+  withdrawn: 'Your parent has turned recording off.',
+  accepted: 'When your parent answers the first question, it will play here.',
 };
 const STATUS = { done: 'Done pressed', no_response: 'No response', tablet_off: 'Frame was off', waiting: 'Waiting' };
 
@@ -146,6 +146,7 @@ function rows(id, items, empty) {
 
 function draw() {
   drawPhotos();
+  $('demo-banner').hidden = !/made up/i.test(overview.name ?? '');
   const { answers, notes, reminders, counts, consent } = overview;
   const [latest, ...earlier] = answers;
 

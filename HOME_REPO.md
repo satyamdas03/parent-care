@@ -73,6 +73,8 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
+- Web refinement with the impeccable and frontend-design skills: serif headings against the sans body, hover and active states, palette selection colour, reduced-motion handling, anchor scroll margins, clearer empty-state copy, and a demo band across the full page width with a clearly made-up answer tone so the demo opens on the main feature. Checked rendered at 390 and 1280 px in Chromium; recording, sending a note, photo upload and saving times all worked. iPhone and Safari remain untested.
+
 - Parent photo screen: clock and date moved to the bottom-left over a soft dark gradient, near-black behind and beside the photo, and a note that has been played now leaves only a small corner "Play again" instead of a full-width button over the picture. Checked in landscape on the emulator with a real photo. The activity is locked to landscape and handles orientation and screen-size changes itself, so rotating mid-recording does not restart it; tested on the emulator by rotating during a recording, which continued and saved and uploaded once on Stop.
 - Checked a wrong pairing code on the tablet: the plain message appears, the frame stays paired and the stored device token is unchanged.
 
