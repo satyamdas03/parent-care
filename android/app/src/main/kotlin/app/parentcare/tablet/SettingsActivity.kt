@@ -19,7 +19,7 @@ import java.time.LocalTime
 class SettingsActivity : Activity() {
 
     private lateinit var countsBox: LinearLayout
-    private lateinit var reminderInput: EditText
+    private lateinit var remindersInput: EditText
     private lateinit var questionInput: EditText
     private lateinit var pairingInput: EditText
 
@@ -35,14 +35,20 @@ class SettingsActivity : Activity() {
         countsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(countsBox)
 
-        root.addView(heading(getString(R.string.reminder_time)))
-        reminderInput = timeInput()
-        root.addView(reminderInput)
-        root.addView(heading(getString(R.string.question_time)))
-        questionInput = timeInput()
-        root.addView(questionInput)
-
-        root.addView(button(getString(R.string.save_settings)) { saveTimes() })
+        if (BuildConfig.DEBUG) {
+            // The family page owns these; the editor is for local testing only.
+            root.addView(heading(getString(R.string.reminder_time)))
+            remindersInput = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                textSize = 22f
+                minLines = 3
+            }
+            root.addView(remindersInput)
+            root.addView(heading(getString(R.string.question_time)))
+            questionInput = timeInput()
+            root.addView(questionInput)
+            root.addView(button(getString(R.string.save_settings)) { saveTimes() })
+        }
 
         root.addView(heading(getString(R.string.pairing_code)))
         pairingInput = EditText(this).apply {
@@ -56,13 +62,18 @@ class SettingsActivity : Activity() {
             AppGraph.settings.pairingCode = pairingInput.text.toString().trim()
             AppGraph.settings.deviceToken = null
             AppGraph.background {
-                val ok = AppGraph.sync.bootstrapIfNeeded() && AppGraph.sync.pullSettings()
+                val status = AppGraph.sync.bootstrapIfNeeded()
+                if (status == 0) AppGraph.sync.pullSettings()
+                val message = when (status) {
+                    0 -> R.string.paired
+                    401 -> R.string.pair_wrong_code
+                    429 -> R.string.pair_too_many
+                    -1 -> R.string.pair_no_server
+                    -2 -> R.string.pair_no_code
+                    else -> R.string.pair_failed
+                }
                 runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        if (ok) R.string.paired else R.string.pair_failed,
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 }
             }
         })
@@ -113,8 +124,10 @@ class SettingsActivity : Activity() {
             addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         })
 
-        reminderInput.setText(AppGraph.settings.reminderTime.toString())
-        questionInput.setText(AppGraph.settings.questionTime.toString())
+        if (BuildConfig.DEBUG) {
+            remindersInput.setText(AppGraph.settings.remindersText)
+            questionInput.setText(AppGraph.settings.questionTime.toString())
+        }
         renderCounts()
     }
 
@@ -149,13 +162,17 @@ class SettingsActivity : Activity() {
     }
 
     private fun saveTimes() {
-        val reminder = parse(reminderInput.text.toString())
+        val lines = remindersInput.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val allValid = lines.isNotEmpty() && lines.all { line ->
+            parse(line.substringBefore(' ').trim()) != null
+        }
         val question = parse(questionInput.text.toString())
-        if (reminder == null || question == null) {
+        if (!allValid || question == null) {
             Toast.makeText(this, R.string.settings_bad_time, Toast.LENGTH_LONG).show()
             return
         }
-        AppGraph.settings.reminderTime = reminder
+        AppGraph.settings.remindersText = lines.joinToString("\n")
+        AppGraph.settings.remindersJson = null // local edit wins until the next server sync
         AppGraph.settings.questionTime = question
         AppGraph.rearm()
         Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()

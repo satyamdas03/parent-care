@@ -6,7 +6,7 @@
 
     <!-- Consent. The list of what is recorded must match what the app does. -->
     <string name="consent_title">Before we start</string>
-    <string name="consent_body">This frame will record your voice when you press the Answer button, and send it to your family.\n\n• It records only after you press a button.\n• Never while it is muted.\n• Your family hears the recording.\n• Recordings are kept until your family deletes them.\n• You can stop at any time in Settings, and your recordings will be deleted.\n\nPLACEHOLDER TEXT: this must be translated and checked before a real home.</string>
+    <string name="consent_body">This frame will record your voice when you press the Answer button, and send it to your family.\n\n• It records only after you press a button.\n• Never while it is muted.\n• Your family hears the recording.\n• Recordings are kept until your family deletes them.\n• To stop at any time, press and hold the small circle at the top left for three seconds, then choose Settings. Your recordings will be deleted.\n\nPLACEHOLDER TEXT: this must be translated and checked before a real home.</string>
     <string name="consent_accept">I understand. Turn on recording.</string>
     <string name="consent_not_now">Not now</string>
     <string name="consent_open">Read the consent screen</string>
@@ -47,7 +47,12 @@
     <string name="count_uploads_pending">Waiting to send</string>
     <string name="withdraw">Withdraw consent and delete recordings</string>
     <string name="delete_all">Delete all recordings</string>
-    <string name="reminder_time">Medicine reminder time (HH:MM)</string>
+    <string name="reminder_time">Medicine reminders, one per line: time then name</string>
+    <string name="default_reminders">09:00 Morning medicine (PLACEHOLDER name)</string>
+    <string name="default_medicine_name">Medicine (PLACEHOLDER name)</string>
+    <string name="settings_hold">Hold for three seconds to open settings.</string>
+    <string name="clock_format">HH:mm</string>
+    <string name="date_format">EEEE, d MMMM</string>
     <string name="question_time">Daily question time (HH:MM)</string>
     <string name="save_settings">Save</string>
     <string name="settings_saved">Saved. Alarms set again.</string>
@@ -55,6 +60,7 @@
     <string name="close">Close</string>
     <string name="hear_again">Hear again</string>
     <string name="recording_warning">Almost five minutes. Tap Stop when you are done.</string>
+    <string name="recording_stopped_muted">Recording stopped because sound was turned off. Nothing was saved.</string>
     <string name="saved_plain">Saved. Your family will hear this.</string>
     <string name="consent_accepted_label">accepted</string>
     <string name="consent_withdrawn_label">withdrawn</string>
@@ -69,6 +75,10 @@
     <string name="pair_now">Pair now</string>
     <string name="paired">Paired with the family page.</string>
     <string name="pair_failed">Could not pair. Check the code and the server.</string>
+    <string name="pair_no_code">Enter the code shown on the family page.</string>
+    <string name="pair_wrong_code">That code is wrong or has expired. Ask the family page for a new one.</string>
+    <string name="pair_too_many">Too many tries. Wait a minute and try again.</string>
+    <string name="pair_no_server">Cannot reach the server.</string>
     <string name="replay_message">Play again</string>
     <string name="testing_title">Testing only</string>
     <string name="simulate_clip">Count a family message as played</string>

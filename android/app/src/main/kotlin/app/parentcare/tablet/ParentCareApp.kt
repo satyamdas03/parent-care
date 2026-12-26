@@ -47,9 +47,14 @@ class SystemUsersClock : Clock {
 class LocalSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("parentcare", Context.MODE_PRIVATE)
 
-    var reminderTime: LocalTime
-        get() = parseTime(prefs.getString("reminderTime", "09:00"))
-        set(value) { prefs.edit().putString("reminderTime", value.toString()).apply() }
+    var remindersText: String
+        get() = prefs.getString("reminders", null) ?: context.getString(R.string.default_reminders)
+        set(value) { prefs.edit().putString("reminders", value).apply() }
+
+    /** The family page owns the reminder list; this is its last copy. */
+    var remindersJson: String?
+        get() = prefs.getString("remindersJson", null)
+        set(value) { prefs.edit().putString("remindersJson", value).apply() }
 
     var questionTime: LocalTime
         get() = parseTime(prefs.getString("questionTime", "10:00"))
@@ -86,8 +91,34 @@ class LocalSettings(private val context: Context) {
         get() = prefs.getBoolean("pendingPurge", false)
         set(value) { prefs.edit().putBoolean("pendingPurge", value).apply() }
 
-    fun plan(): ReminderPlan =
-        ReminderPlan(listOf(Reminder("medicine_morning", "medicine_morning", reminderTime)))
+    fun plan(): ReminderPlan {
+        remindersJson?.let { raw ->
+            runCatching {
+                val array = org.json.JSONArray(raw)
+                val list = mutableListOf<Reminder>()
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val time = runCatching { LocalTime.parse(item.optString("time")) }.getOrNull()
+                        ?: continue
+                    val id = item.optString("id").ifBlank { "medicine_${time}_$i" }
+                    val name = item.optString("name").ifBlank {
+                        context.getString(R.string.default_medicine_name)
+                    }
+                    list += Reminder(id, name, time)
+                }
+                return ReminderPlan(list) // an empty list means no reminders
+            }
+        }
+        val reminders = remindersText.lines().mapNotNull { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@mapNotNull null
+            val time = runCatching { LocalTime.parse(line.substringBefore(' ').trim()) }.getOrNull()
+                ?: return@mapNotNull null
+            val name = line.substringAfter(' ', "").trim().ifEmpty { context.getString(R.string.default_medicine_name) }
+            Reminder("medicine_${time}_${name.hashCode().toUInt()}", name, time)
+        }
+        return ReminderPlan(reminders.ifEmpty { ReminderPlan.default().reminders })
+    }
 
     fun questionPlan(): QuestionPlan = QuestionPlan(questionTime)
 
@@ -122,6 +153,11 @@ object AppGraph {
     /** Speech synthesis must not queue behind network timeouts. */
     val speechExecutor = Executors.newSingleThreadExecutor()
 
+    /** True while MainActivity is in front; then the app shows its own panel and
+     *  no notification banner is posted. */
+    @Volatile
+    var appVisible = false
+
     fun init(context: Context) { app = context.applicationContext }
     val context: Context get() = app
 
@@ -144,6 +180,9 @@ object AppGraph {
 
     /** Send anything queued, then tell the server about new facts. */
     fun uploadAndPush() {
+        // Consent facts must reach the server before a recording: it answers
+        // 403 to an upload it cannot see consent for.
+        runCatching { sync.pushEvents() }
         runCatching { OutboxProcessor(service).flush(uploader) }
         runCatching { sync.pushEvents() }
     }

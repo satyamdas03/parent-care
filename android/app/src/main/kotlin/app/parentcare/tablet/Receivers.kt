@@ -34,10 +34,14 @@ class AlarmReceiver : BroadcastReceiver() {
                 val reminderId = intent.getStringExtra(Keys.REMINDER_ID) ?: return
                 val date = intent.getStringExtra(Keys.LOCAL_DATE)?.let(LocalDate::parse) ?: return
                 // Only a reminder the parent could actually see counts as shown.
-                if (Notifications.enabled(context)) {
+                if (Notifications.enabled(context) || AppGraph.appVisible) {
                     service.markReminderShown(reminderId, date)
                 }
-                postMedicine(context, reminderId, date)
+                if (AppGraph.appVisible) {
+                    if (!service.state().muted) Chime.play(context)
+                } else {
+                    postMedicine(context, reminderId, date)
+                }
                 AppGraph.scheduler.scheduleRepeat(reminderId, date, 1)
             }
             AlarmActions.REPEAT -> {
@@ -46,12 +50,20 @@ class AlarmReceiver : BroadcastReceiver() {
                 val attempt = intent.getStringExtra(AlarmActions.EXTRA_ATTEMPT)?.toIntOrNull() ?: 1
                 val record = service.state().reminders[ReminderKey(reminderId, date)]
                 if (record?.doneAt != null || record?.missedAs != null) return
-                postMedicine(context, reminderId, date)
+                if (AppGraph.appVisible) {
+                    if (!service.state().muted) Chime.play(context)
+                } else {
+                    postMedicine(context, reminderId, date)
+                }
                 AppGraph.scheduler.scheduleRepeat(reminderId, date, attempt + 1)
             }
             AlarmActions.QUESTION -> {
-                val manager = context.getSystemService(NotificationManager::class.java)
-                manager.notify(2, Notifications.question(context, service.state().muted))
+                // In front, the app itself shows the question; a banner would
+                // cover the parent's own buttons.
+                if (!AppGraph.appVisible) {
+                    val manager = context.getSystemService(NotificationManager::class.java)
+                    manager.notify(2, Notifications.question(context, service.state().muted))
+                }
             }
         }
         // A running frame must repaint: no activity lifecycle event follows an alarm.

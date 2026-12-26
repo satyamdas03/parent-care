@@ -1,9 +1,9 @@
 package app.parentcare.tablet
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -17,27 +17,30 @@ class ConsentActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(28), dp(24), dp(28), dp(24))
-            setBackgroundColor(Color.WHITE)
+            setPadding(dp(36), dp(28), dp(36), dp(28))
+            setBackgroundColor(Color.parseColor("#FBF6EC"))
         }
 
         val title = TextView(this).apply {
             text = getString(R.string.consent_title)
-            textSize = 34f
-            setTextColor(Color.rgb(30, 30, 30))
-            setPadding(0, 0, 0, dp(16))
+            textSize = 40f
+            setTextColor(Color.parseColor("#241C14"))
+            setPadding(0, 0, 0, dp(18))
         }
         val body = TextView(this).apply {
             text = getString(R.string.consent_body)
-            textSize = 22f
-            setLineSpacing(0f, 1.25f)
-            setTextColor(Color.rgb(50, 50, 50))
+            textSize = 24f
+            setLineSpacing(0f, 1.3f)
+            setTextColor(Color.parseColor("#3A2F24"))
         }
         val accept = Button(this).apply {
             text = getString(R.string.consent_accept)
-            textSize = 26f
+            textSize = 28f
             isAllCaps = false
-            minHeight = dp(96)
+            minHeight = dp(110)
+            stateListAnimator = null
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E6B4F"))
+            setTextColor(Color.WHITE)
             setOnClickListener {
                 AppGraph.service.acceptConsent()
                 AppGraph.rearm()
@@ -47,9 +50,12 @@ class ConsentActivity : Activity() {
         }
         val notNow = Button(this).apply {
             text = getString(R.string.consent_not_now)
-            textSize = 20f
+            textSize = 22f
             isAllCaps = false
-            minHeight = dp(64)
+            minHeight = dp(80)
+            stateListAnimator = null
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EAE0CF"))
+            setTextColor(Color.parseColor("#241C14"))
             setOnClickListener { finish() }
         }
 
