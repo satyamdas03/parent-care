@@ -11,6 +11,8 @@ const WEB_DIR = path.join(here, '..', 'web');
 const PROMPTS = path.join(here, '..', 'android/app/src/main/assets/prompts/en/prompts.tsv');
 
 const MAX_AUDIO = 10 * 1024 * 1024;
+const MAX_PHOTO = 8 * 1024 * 1024;
+const MAX_PHOTOS = 200;
 const MAX_JSON = 2 * 1024 * 1024;
 const PAIRING_MINUTES = 15;
 const LINK_HOURS = 24;
@@ -32,11 +34,19 @@ class HttpError extends Error {
 }
 
 export function createApp({ dataDir, now = () => new Date() }) {
-  const dirs = { recordings: path.join(dataDir, 'recordings'), notes: path.join(dataDir, 'voice-notes') };
+  const dirs = {
+    recordings: path.join(dataDir, 'recordings'),
+    notes: path.join(dataDir, 'voice-notes'),
+    photos: path.join(dataDir, 'photos'),
+  };
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'parentcare.db'));
   db.exec('pragma journal_mode = wal; pragma foreign_keys = on;');
   db.exec(fs.readFileSync(path.join(here, 'schema.sql'), 'utf8'));
+  // Databases made before the consent ordering rule need the new column.
+  if (!db.prepare('pragma table_info(recordings)').all().some((c) => c.name === 'event_seq')) {
+    db.exec('alter table recordings add column event_seq integer not null default 0');
+  }
 
   const statements = new Map();
   const sql = (text) => {
@@ -114,6 +124,7 @@ export function createApp({ dataDir, now = () => new Date() }) {
 
   const recordingFile = (id) => path.join(dirs.recordings, `${id}.aac`);
   const noteFile = (id) => path.join(dirs.notes, `${id}.audio`);
+  const photoFile = (id) => path.join(dirs.photos, `${id}.jpg`);
 
   /** File first: a row may only say "deleted" once the audio is gone. */
   function deleteRecording(homeId, id) {
@@ -127,6 +138,43 @@ export function createApp({ dataDir, now = () => new Date() }) {
   function purge(homeId) {
     for (const row of sql('select id from recordings where home_id = ? and deleted_at is null').all(homeId)) {
       deleteRecording(homeId, row.id);
+    }
+  }
+
+  /**
+   * A withdrawal only deletes audio that existed before it. Checking the event
+   * number, rather than the current consent, is what makes a batch holding both
+   * WITHDRAWN and ACCEPTED safe: the old answer is still deleted, and an answer
+   * uploaded after the new acceptance (a higher number) survives.
+   */
+  function enforceWithdrawal(homeId) {
+    const withdrawn = sql("select coalesce(max(seq), 0) as s from events where home_id = ? and type = 'CONSENT_WITHDRAWN'").get(homeId).s;
+    if (!withdrawn) return 0;
+    let removed = 0;
+    for (const row of sql('select id from recordings where home_id = ? and deleted_at is null and event_seq < ?').all(homeId, withdrawn)) {
+      if (deleteRecording(homeId, row.id)) removed += 1;
+    }
+    return removed;
+  }
+
+  /** Files with no live row are leftovers from a crash between writing and
+   *  storing; only our own names, only inside the data folder. */
+  function cleanOrphans() {
+    const tables = [
+      ['recordings', dirs.recordings, '.aac'],
+      ['voice_notes', dirs.notes, '.audio'],
+      ['photos', dirs.photos, '.jpg'],
+    ];
+    for (const [table, dir, extension] of tables) {
+      const live = new Set(sql(`select id from ${table} where deleted_at is null`).all().map((row) => row.id));
+      for (const name of fs.readdirSync(dir)) {
+        // Only this folder, only these extensions. Anything without a live row
+        // is a leftover from a crash between writing the file and storing it.
+        const id = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name;
+        const temporary = name.endsWith('.tmp');
+        if (!temporary && !name.endsWith(extension)) continue;
+        if (temporary || !live.has(id)) fs.rmSync(path.join(dir, name), { force: true });
+      }
     }
   }
 
@@ -147,6 +195,8 @@ export function createApp({ dataDir, now = () => new Date() }) {
       if (event.type === 'RECORDING_DELETED') deleteRecording(homeId, String(event.fields.recordingId));
     }
     if (consentOf(homeId) === 'withdrawn') purge(homeId);
+    // Repeat the ordering rule even for a batch already stored (crash safety).
+    enforceWithdrawal(homeId);
     return fresh.length;
   }
 
@@ -263,10 +313,12 @@ export function createApp({ dataDir, now = () => new Date() }) {
         return json(res, 200, { stored: true, duplicate: true });
       }
       const at = Date.parse(req.headers['x-recorded-at'] ?? '');
+      const arrivedAfter = sql('select coalesce(max(seq), 0) as s from events where home_id = ?').get(homeId).s;
       saveFile(recordingFile(id), audio);
-      sql(`insert into recordings (id, home_id, question_id, recorded_at, received_at, recovered, bytes)
-        values (?, ?, ?, ?, ?, ?, ?)`).run(id, homeId, String(req.headers['x-question-id'] ?? '').slice(0, 100),
-        Number.isNaN(at) ? iso() : new Date(at).toISOString(), iso(), req.headers['x-recovered'] === 'true' ? 1 : 0, audio.length);
+      sql(`insert into recordings (id, home_id, question_id, recorded_at, received_at, recovered, bytes, event_seq)
+        values (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, homeId, String(req.headers['x-question-id'] ?? '').slice(0, 100),
+        Number.isNaN(at) ? iso() : new Date(at).toISOString(), iso(), req.headers['x-recovered'] === 'true' ? 1 : 0, audio.length,
+        arrivedAfter);
       json(res, 201, { stored: true });
     }],
     ['GET', '/api/voice-notes', (req, res) => {
@@ -323,6 +375,51 @@ export function createApp({ dataDir, now = () => new Date() }) {
       sql('update voice_notes set deleted_at = coalesce(deleted_at, ?) where id = ?').run(iso(), id);
       json(res, 200, { deleted: true });
     }],
+    ['GET', '/api/photos', (req, res) => {
+      const homeId = device(req);
+      const photos = sql('select id, created_at from photos where home_id = ? and deleted_at is null order by created_at').all(homeId);
+      json(res, 200, { photos: photos.map((p) => ({ id: p.id, createdAt: p.created_at })) });
+    }],
+    ['GET', '/api/photos/:id/image', (req, res, id) => {
+      const row = sql('select id from photos where id = ? and home_id = ? and deleted_at is null').get(id, device(req));
+      if (!row) throw new HttpError(404, 'Not found.');
+      sendAudio(req, res, photoFile(id), 'image/jpeg');
+    }],
+    ['POST', '/api/family/photos', async (req, res) => {
+      // Read the body before checking the session: refusing an upload that is
+      // still arriving resets the connection instead of returning 401.
+      const bytes = await readBody(req, MAX_PHOTO);
+      const homeId = family(req);
+      const mime = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      if (mime !== 'image/jpeg') throw new HttpError(415, 'Only JPEG photos are accepted.');
+      // Check the bytes, not only the header: the first three are the JPEG marker.
+      if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+        throw new HttpError(400, 'That file is not a JPEG photo.');
+      }
+      const active = sql('select count(*) as c from photos where home_id = ? and deleted_at is null').get(homeId).c;
+      if (active >= MAX_PHOTOS) throw new HttpError(400, `This home already has ${MAX_PHOTOS} photos. Delete some first.`);
+      const id = randomUUID();
+      saveFile(photoFile(id), bytes);
+      sql('insert into photos (id, home_id, created_at, bytes) values (?, ?, ?, ?)').run(id, homeId, iso(), bytes.length);
+      json(res, 201, { id, createdAt: iso() });
+    }],
+    ['GET', '/api/family/photos', (req, res) => {
+      const homeId = family(req);
+      const photos = sql('select id, created_at from photos where home_id = ? and deleted_at is null order by created_at').all(homeId);
+      json(res, 200, { photos: photos.map((p) => ({ id: p.id, createdAt: p.created_at })) });
+    }],
+    ['GET', '/api/family/photos/:id/image', (req, res, id) => {
+      const row = sql('select id from photos where id = ? and home_id = ? and deleted_at is null').get(id, family(req));
+      if (!row) throw new HttpError(404, 'Not found.');
+      sendAudio(req, res, photoFile(id), 'image/jpeg');
+    }],
+    ['DELETE', '/api/family/photos/:id', (req, res, id) => {
+      const row = sql('select id from photos where id = ? and home_id = ? and deleted_at is null').get(id, family(req));
+      if (!row) throw new HttpError(404, 'Not found.');
+      fs.rmSync(photoFile(id), { force: true });
+      sql('update photos set deleted_at = ? where id = ?').run(iso(), id);
+      json(res, 200, { deleted: true });
+    }],
   ].map(([method, pattern, handler]) => ({
     method, handler, regex: new RegExp(`^${pattern.replace(':id', '([^/]+)')}$`),
   }));
@@ -337,7 +434,7 @@ export function createApp({ dataDir, now = () => new Date() }) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     // Stops another website from reaching this server through the browser.
     const host = req.headers.host ?? '';
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) throw new HttpError(421, 'Unknown host.');
@@ -365,10 +462,17 @@ export function createApp({ dataDir, now = () => new Date() }) {
       const status = error instanceof HttpError ? error.status : 500;
       if (status === 500) console.error(`${req.method} ${req.url.split('?')[0]} failed:`, error);
       if (res.headersSent) return res.destroy();
-      if (!req.complete) res.setHeader('Connection', 'close');
+      // Drain whatever the client is still sending, so a refused upload gets
+      // the real status instead of a reset connection.
+      if (!req.complete) { req.resume(); res.setHeader('Connection', 'close'); }
       json(res, status, { error: status === 500 ? 'Something went wrong on the server.' : error.message });
     }
   });
+
+  // Before the server listens: drop half-written and orphaned media, and apply
+  // the withdrawal rule to anything stored before the last crash.
+  cleanOrphans();
+  for (const home of sql('select id from homes').all()) enforceWithdrawal(home.id);
 
   return {
     server, createHome, issueCode,
@@ -388,11 +492,13 @@ function json(res, status, body) {
 async function readBody(req, limit) {
   const chunks = [];
   let size = 0;
+  let over = false;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > limit) throw new HttpError(413, 'This is too large.');
+    if (size > limit) { over = true; continue; } // drain, so the client gets the 413
     chunks.push(chunk);
   }
+  if (over) throw new HttpError(413, 'This is too large.');
   return Buffer.concat(chunks);
 }
 

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -69,6 +70,9 @@ class MainActivity : Activity() {
     private var notice: String? = null
     private var noticeUntil = 0L
 
+    private var photoFiles: List<java.io.File> = emptyList()
+    private var photoIndex = 0
+
     private val autoStop = Runnable { if (recordingId != null) stopRecording() }
     private val longWarning = Runnable {
         if (recordingId != null) {
@@ -97,6 +101,7 @@ class MainActivity : Activity() {
                     AppGraph.sync.pullSettings()
                     AppGraph.uploadAndPush()
                     AppGraph.sync.pullVoiceNotes()
+                    AppGraph.sync.pullPhotos()
                 }
             }
             handler.postDelayed(this, 60_000)
@@ -108,11 +113,16 @@ class MainActivity : Activity() {
     }
 
     private val slideshow = object : Runnable {
-        private var index = 0
         override fun run() {
             if (photo.visibility == View.VISIBLE) {
-                index = (index + 1) % photos.size
-                photo.setImageResource(photos[index])
+                if (photoFiles.isNotEmpty()) {
+                    photoIndex = (photoIndex + 1) % photoFiles.size
+                    showPhotoFile(photoFiles[photoIndex])
+                } else {
+                    photoIndex = (photoIndex + 1) % photos.size
+                    photo.scaleType = ImageView.ScaleType.CENTER_CROP
+                    photo.setImageResource(photos[photoIndex])
+                }
             }
             handler.postDelayed(this, 20_000)
         }
@@ -163,7 +173,7 @@ class MainActivity : Activity() {
             AppGraph.sync.pullSettings()
             AppGraph.uploadAndPush()
             AppGraph.sync.pullVoiceNotes()
-            AppGraph.sync.pushPurge()
+            AppGraph.sync.pullPhotos()
         }
         askForNotificationPermissionOnce()
         askForMicIfNeeded()
@@ -391,6 +401,18 @@ class MainActivity : Activity() {
         primary.visibility = View.GONE
         if (!noticeActive) message.text = if (state.muted) getString(R.string.muted_banner) else ""
 
+        val files = AppGraph.sync.photoFiles()
+        if (files.map { it.name } != photoFiles.map { it.name }) {
+            photoFiles = files
+            photoIndex = 0
+        }
+        if (photoFiles.isNotEmpty()) {
+            showPhotoFile(photoFiles[photoIndex.coerceIn(0, photoFiles.size - 1)])
+        } else {
+            photo.scaleType = ImageView.ScaleType.CENTER_CROP
+            if (photo.drawable == null) photo.setImageResource(photos[0])
+        }
+
         val note = AppGraph.sync.pendingVoiceNote()
         if (note != null) {
             val id = note.nameWithoutExtension
@@ -405,6 +427,19 @@ class MainActivity : Activity() {
                 }, onFinished = { refresh() })
             }
         }
+    }
+
+    /** Fit the whole photo, never crop a face; decode at screen size first. */
+    private fun showPhotoFile(file: java.io.File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val width = photo.width.takeIf { it > 0 } ?: 1280
+        val height = photo.height.takeIf { it > 0 } ?: 800
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        photo.scaleType = ImageView.ScaleType.FIT_CENTER
+        if (bitmap != null) photo.setImageBitmap(bitmap) else photo.setImageResource(photos[0])
     }
 
     private fun showConsentPanel(state: app.parentcare.core.State) {
@@ -491,7 +526,13 @@ class MainActivity : Activity() {
             }
         }
         secondary.visibility = View.GONE
-        message.text = "${reminderName(reminderId)}\n\n${getString(R.string.notif_medicine_text)}"
+        val name = reminderName(reminderId)
+        val instruction = getString(R.string.notif_medicine_text)
+        message.textSize = 40f
+        message.text = android.text.SpannableStringBuilder(name).apply {
+            setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, name.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }.append("\n\n").append(instruction)
 
         val key = "r:$reminderId:$date"
         if (panelKey != key) {

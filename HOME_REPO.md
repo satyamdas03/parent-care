@@ -4,7 +4,7 @@ The one page to read before working on this repo. It says what we are building, 
 
 ## Current status
 
-**Phase:** the first version runs end to end: tablet app, local server and family web page are merged on this branch. The tablet records and uploads, the page plays the answer and sends a voice note back, and the tablet plays it. Not yet tried on a real tablet, with a browser-recorded WebM note, or in a home with a cheap tablet's battery manager.
+**Phase:** the first version runs end to end: tablet app, local server and family web page are merged on this branch. The tablet records and uploads, the page plays the answer, sends a voice note back, and now takes family photos for the frame. Not yet tried on a real tablet, or in a home with a cheap tablet's battery manager.
 
 **In the repo today:** the Android app in `android/` (64 rules tests), the local server in `server/` (11 tests), the family page in `web/`, `scripts/start.sh` and `scripts/test.sh`, the design, plan and manual test notes under `docs/`, and a CI workflow that runs the server tests and the Android rules and build.
 
@@ -72,6 +72,10 @@ The server needs Node 24 or newer and nothing else. A clone with no Android tool
 Newest first. One entry per day, with a line for each push: what changed, why, and anything left broken or unfinished.
 
 ### 2026-12-26
+
+- Family photos: the family page adds several at once (resized in the browser to 1920 px JPEG, which strips location and camera data), shows them and deletes them; the server stores JPEG only, caps a home at 200, and serves them to the page and the tablet with home checks; the tablet downloads them for the offline slideshow and drops the ones the family deleted.
+- Consent ordering fixed: each recording remembers the home's event number when it arrived, and a withdrawal deletes only audio older than it, so a withdraw-and-accept batch is safe and a later answer survives. Uploads now run in strict order — facts, purge, then audio — and stop if the first two fail. Orphaned and half-written media is cleaned at startup.
+- Fixed the clone: executable bits on `gradlew` and both scripts; `test.sh` skips Android with a reason when the SDK is absent and ends `PASS, with N checks skipped`; `start.sh` only installs on an emulator or with `--install`.
 
 - Merged the server and web branches into this one. The app treats a 410 upload as deleted, stops retrying and removes its copy.
 - Added `scripts/start.sh` (server, family link, pairing code, and the adb reverse and install when a tablet is attached), `scripts/test.sh` (server tests, rules tests, Android build, one pass/fail line), `scripts/start.sh --demo` with a seeded made-up home, and a CI workflow for the server and Android jobs. The Windows certificate setting moved out of the repo to this PC's Gradle settings, so Linux CI is clean.

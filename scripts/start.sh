@@ -5,7 +5,14 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 
 DEMO=0
-if [ "${1:-}" = "--demo" ]; then DEMO=1; fi
+INSTALL=0
+for arg in "$@"; do
+  case "$arg" in
+    --demo) DEMO=1 ;;
+    --install) INSTALL=1 ;;
+    *) echo "usage: scripts/start.sh [--demo] [--install]" >&2; exit 2 ;;
+  esac
+done
 
 if ! command -v node >/dev/null 2>&1; then
   echo "Node.js is not installed. Install Node 24 or newer, then run this again." >&2
@@ -29,12 +36,20 @@ fi
 if command -v adb >/dev/null 2>&1; then
   DEVICE=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
   if [ -n "${DEVICE:-}" ]; then
-    adb -s "$DEVICE" reverse tcp:8787 tcp:8787 >/dev/null && echo "Tablet port reversed: $DEVICE -> 127.0.0.1:8787"
-    APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
-    if [ -f "$APK" ]; then
-      adb -s "$DEVICE" install -r "$APK" >/dev/null && echo "App installed on $DEVICE."
+    case "$DEVICE" in
+      emulator-*|*:*) AUTO=1 ;;
+      *) AUTO=0 ;;
+    esac
+    if [ "$INSTALL" = "1" ] || [ "$AUTO" = "1" ]; then
+      adb -s "$DEVICE" reverse tcp:8787 tcp:8787 >/dev/null && echo "Tablet port reversed: $DEVICE -> 127.0.0.1:8787"
+      APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
+      if [ -f "$APK" ]; then
+        adb -s "$DEVICE" install -r "$APK" >/dev/null && echo "App installed on $DEVICE."
+      else
+        echo "No APK yet; build one with: (cd android && ./gradlew :app:assembleDebug)"
+      fi
     else
-      echo "No APK yet; build one with: (cd android && ./gradlew :app:assembleDebug)"
+      echo "Found device $DEVICE. Not touching it; run with --install to install on it."
     fi
   else
     echo "No Android device connected; skipping the port reverse and install."

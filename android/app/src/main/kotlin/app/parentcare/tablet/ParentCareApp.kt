@@ -33,6 +33,7 @@ class ParentCareApp : Application() {
                 AppGraph.sync.pullSettings()
                 AppGraph.sync.pushEvents()
                 AppGraph.sync.pullVoiceNotes()
+                AppGraph.sync.pullPhotos()
                 AppGraph.sync.pushPurge()
             }
         }
@@ -179,11 +180,13 @@ object AppGraph {
         runCatching { scheduler.rearm(plan(), questionPlan()) }
     }
 
-    /** Send anything queued, then tell the server about new facts. */
+    /** Strict order: facts, then any purge, then uploads. If either of the first
+     *  two fails, nothing uploads: a withdrawal must be seen before new audio. */
     fun uploadAndPush() {
-        // Consent facts must reach the server before a recording: it answers
-        // 403 to an upload it cannot see consent for.
-        runCatching { sync.pushEvents() }
+        val pushed = runCatching { sync.pushEvents() }.getOrDefault(false)
+        if (!pushed) return
+        val purged = runCatching { sync.pushPurge() }.getOrDefault(false)
+        if (!purged) return
         runCatching { OutboxProcessor(service).flush(uploader) }
         runCatching { sync.pushEvents() }
     }

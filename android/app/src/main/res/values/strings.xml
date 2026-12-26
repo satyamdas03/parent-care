@@ -26,8 +26,8 @@
     <string name="marked_done">Marked done. This does not confirm the medicine was taken.</string>
     <string name="question_unavailable">Audio is not available in this language, so the question is shown as text.</string>
     <string name="placeholder_photo">Placeholder photo</string>
-    <string name="mute_on">Sound off</string>
-    <string name="mute_off">Sound on</string>
+    <string name="mute_on">Turn sound off</string>
+    <string name="mute_off">Turn sound on</string>
     <string name="muted_banner">Sound is off. Nothing is recorded.</string>
     <string name="settings">Settings</string>
     <string name="family_message">A message from your family</string>
@@ -75,6 +75,7 @@
     <string name="pairing_code">Pairing code</string>
     <string name="pair_now">Pair now</string>
     <string name="paired">Paired with the family page.</string>
+    <string name="paired_status">This frame is paired.</string>
     <string name="pair_failed">Could not pair. Check the code and the server.</string>
     <string name="pair_no_code">Enter the code shown on the family page.</string>
     <string name="pair_wrong_code">That code is wrong or has expired. Ask the family page for a new one.</string>

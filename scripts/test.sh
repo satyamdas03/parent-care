@@ -24,22 +24,29 @@ if command -v java >/dev/null 2>&1; then
   if [ "${JAVA_MAJOR:-0}" -ge 17 ]; then JAVA_OK=1; fi
 fi
 
-if [ "$JAVA_OK" = "1" ] && [ -x "$ROOT/android/gradlew" ]; then
+SDK_OK=0
+if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/platforms" ]; then SDK_OK=1; fi
+if [ -f "$ROOT/android/local.properties" ]; then SDK_OK=1; fi
+
+if [ "$JAVA_OK" = "1" ] && [ "$SDK_OK" = "1" ] && [ -x "$ROOT/android/gradlew" ]; then
   step "Android rules and build"
   if (cd android && ./gradlew :core:test :app:assembleDebug --console=plain); then :; else FAILED=1; fi
   (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
 else
-  SKIPPED+=("Android rules and build: needs a JDK 17+ and the Android SDK 35; see HOME_REPO.md")
+  SKIPPED+=("Android rules and build: needs JDK 17+ and the Android SDK 35 (set ANDROID_HOME); this clone has neither or only one")
 fi
 
 printf '\n== Summary ==\n'
 if [ ${#SKIPPED[@]} -gt 0 ]; then
   for reason in "${SKIPPED[@]}"; do echo "SKIPPED: $reason"; done
 fi
-if [ "$FAILED" = "0" ]; then
-  echo "PASS: every check that could run here passed."
-  exit 0
-else
+if [ "$FAILED" != "0" ]; then
   echo "FAIL: at least one check failed. See above."
   exit 1
 fi
+if [ ${#SKIPPED[@]} -gt 0 ]; then
+  echo "PASS, with ${#SKIPPED[@]} checks skipped."
+  exit 0
+fi
+echo "PASS: every check passed."
+exit 0

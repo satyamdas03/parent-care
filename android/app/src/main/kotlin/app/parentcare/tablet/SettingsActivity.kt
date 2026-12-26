@@ -58,6 +58,12 @@ class SettingsActivity : Activity() {
             setText(AppGraph.settings.pairingCode ?: "")
         }
         root.addView(pairingInput)
+        val pairedStatus = TextView(this).apply {
+            textSize = 20f
+            setTextColor(Color.rgb(46, 107, 79))
+            text = if (AppGraph.settings.deviceToken != null) getString(R.string.paired_status) else ""
+        }
+        root.addView(pairedStatus)
         root.addView(button(getString(R.string.pair_now)) {
             AppGraph.settings.pairingCode = pairingInput.text.toString().trim()
             AppGraph.settings.deviceToken = null
@@ -74,6 +80,11 @@ class SettingsActivity : Activity() {
                 }
                 runOnUiThread {
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    if (status == 0) {
+                        AppGraph.settings.pairingCode = null
+                        pairingInput.setText("")
+                        pairedStatus.text = getString(R.string.paired_status)
+                    }
                 }
             }
         })

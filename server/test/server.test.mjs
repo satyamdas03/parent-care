@@ -55,6 +55,49 @@ test('the whole loop: answer up, voice note down, played mark back', async () =>
   assert.equal((await view(home)).notes[0].played, true);
 });
 
+test('family photos: upload, list, fetch, delete, and homes cannot cross', async () => {
+  const [a, b] = [await household('A'), await household('B')];
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  const uploaded = await call('POST', '/api/family/photos', {
+    cookie: a.cookie, raw: jpeg, headers: { 'Content-Type': 'image/jpeg' },
+  });
+  assert.equal(uploaded.status, 201);
+  const { id } = await uploaded.json();
+
+  assert.deepEqual((await (await call('GET', '/api/family/photos', { cookie: a.cookie })).json()).photos.map((p) => p.id), [id]);
+  assert.deepEqual((await (await call('GET', '/api/photos', { token: a.token })).json()).photos.map((p) => p.id), [id]);
+  assert.equal((await call('GET', `/api/family/photos/${id}/image`, { cookie: a.cookie })).status, 200);
+  assert.equal((await call('GET', `/api/photos/${id}/image`, { token: a.token })).status, 200);
+
+  assert.equal((await call('GET', `/api/family/photos/${id}/image`, { cookie: b.cookie })).status, 404);
+  assert.equal((await call('GET', `/api/photos/${id}/image`, { token: b.token })).status, 404);
+  assert.equal((await call('DELETE', `/api/family/photos/${id}`, { cookie: b.cookie })).status, 404);
+
+  assert.equal((await call('DELETE', `/api/family/photos/${id}`, { cookie: a.cookie })).status, 200);
+  assert.deepEqual((await (await call('GET', '/api/photos', { token: a.token })).json()).photos, []);
+  assert.equal((await call('GET', `/api/photos/${id}/image`, { token: a.token })).status, 404);
+});
+
+test('only real JPEG bytes are accepted as a photo', async () => {
+  const home = await household();
+  assert.equal((await call('POST', '/api/family/photos', {
+    cookie: home.cookie, raw: Buffer.from('not a jpeg'), headers: { 'Content-Type': 'image/jpeg' },
+  })).status, 400);
+  assert.equal((await call('POST', '/api/family/photos', {
+    cookie: home.cookie, raw: Buffer.from([0xff, 0xd8, 0xff]), headers: { 'Content-Type': 'image/png' },
+  })).status, 415);
+});
+
+test('a family cannot write into another home\'s photos', async () => {
+  const [a, b] = [await household('A'), await household('B')];
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xdb]);
+  const { id } = await (await call('POST', '/api/family/photos', {
+    cookie: a.cookie, raw: jpeg, headers: { 'Content-Type': 'image/jpeg' },
+  })).json();
+  assert.deepEqual((await (await call('GET', '/api/family/photos', { cookie: b.cookie })).json()).photos, []);
+  assert.equal((await call('DELETE', `/api/family/photos/${id}`, { cookie: b.cookie })).status, 404);
+});
+
 test('one family cannot reach another family', async () => {
   const [a, b] = [await household('A'), await household('B')];
   await send(a, event('CONSENT_ACCEPTED')); await send(b, event('CONSENT_ACCEPTED'));

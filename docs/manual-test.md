@@ -31,6 +31,8 @@ Server: the pilot server run privately on port 8788 and reached through `adb rev
 ## What is not tested
 
 - **Microphone audio quality.** The emulator's microphone is not a real room; the file is non-empty and decodable, but nobody has listened.
-- **WebM/MP4 voice notes from a browser.** Only AAC was available to test; the emulator image has no `ffmpeg`. MediaPlayer started the AAC note. A browser WebM note must be tried before trusting the child's side.
 - **Wrong pairing code and 429 on the tablet.** The server returns 401/429 and the app has distinct messages, but only the success path was seen.
+- **Family photos on the tablet.** The server routes are covered by the server probe and tests: upload, list, fetch, delete, home isolation, JPEG bytes and size. The tablet download, offline slideshow and removal have not been run on a device.
 - **Kiosk lock, device owner, cheap-tablet battery managers.** Deployment work, not this build.
+
+Proven since this file was written: browser MP4 and WebM voice notes both played on the frame, oldest first, and showed as played on the family page; Chromium played the ADTS answer. Safari and iPhone remain untested.

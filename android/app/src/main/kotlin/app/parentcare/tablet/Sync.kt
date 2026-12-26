@@ -203,6 +203,55 @@ class Sync(
         return files.firstOrNull { it.nameWithoutExtension !in played } ?: files.last()
     }
 
+    /** Photos the family chose, downloaded for offline display. Photos deleted
+     *  on the page are deleted here too. */
+    fun pullPhotos(): Boolean {
+        val token = settings.deviceToken ?: return false
+        val (code, body) = request("GET", "/api/photos", null, token) ?: return false
+        if (code !in 200..299) return false
+        val photos = runCatching { JSONObject(body).optJSONArray("photos") }.getOrNull() ?: return false
+        val dir = photoDir()
+        val keep = mutableSetOf<String>()
+        for (i in 0 until photos.length()) {
+            val id = photos.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() } ?: continue
+            keep += id
+            val file = File(dir, "$id.jpg")
+            if (!file.exists() || file.length() == 0L) downloadPhoto(id, file)
+        }
+        dir.listFiles { f -> f.extension == "jpg" }?.forEach { if (it.nameWithoutExtension !in keep) it.delete() }
+        return true
+    }
+
+    fun photoFiles(): List<File> = photoDir()
+        .listFiles { f -> f.extension == "jpg" && f.length() > 0 }
+        ?.sortedBy { it.lastModified() }
+        ?: emptyList()
+
+    private fun photoDir(): File = File(context.filesDir, "photos").apply { mkdirs() }
+
+    private fun downloadPhoto(id: String, target: File): Boolean {
+        val token = settings.deviceToken ?: return false
+        val connection = try {
+            (URL("$base/api/photos/$id/image").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 30_000
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+        } catch (_: IOException) {
+            return false
+        }
+        return try {
+            if (connection.responseCode !in 200..299) return false
+            connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
+            target.length() > 0
+        } catch (_: Throwable) {
+            false
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun latestVoiceNote(): File? = pendingVoiceNote()
 
     private fun voiceFile(id: String): File = File(voiceDir(), "$id.aac")

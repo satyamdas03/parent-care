@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const MAX_NOTE_MS = 3 * 60_000;
 let overview;
+let photos = [];
 let settingsDirty = false;
 let statusTimer;
 
@@ -86,6 +87,45 @@ function deleteButton(path, question, done) {
   return button;
 }
 
+function drawPhotos() {
+  $('photos-list').replaceChildren(...(photos.length ? photos.map((photo) => el('li', {},
+    el('img', { src: `/api/family/photos/${photo.id}/image`, alt: 'Family photo on the frame', loading: 'lazy' }),
+    deleteButton(`/api/family/photos/${photo.id}`, 'Remove this photo from the frame?', 'Photo removed.'),
+  )) : [el('li', { className: 'empty', textContent: 'No photos yet. The frame is showing its built-in pictures.' })]));
+}
+
+/** Shrinks in the browser, which also drops the location and camera data
+ *  inside the original file. */
+async function shrinkPhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+}
+
+$('photo-input').onchange = async (event) => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  for (const file of files) {
+    try {
+      say(`Preparing ${file.name}…`);
+      if (!file.type.startsWith('image/')) throw new Error(`${file.name} is not a picture.`);
+      const blob = await shrinkPhoto(file);
+      if (!blob) throw new Error(`${file.name} could not be prepared.`);
+      await api('POST', '/api/family/photos', blob, 'image/jpeg');
+    } catch (error) {
+      say(error.message);
+      return;
+    }
+  }
+  say(files.length === 1 ? 'Photo added. The frame picks it up when it next checks in.' : `${files.length} photos added.`);
+  await load();
+};
+
 // ---- drawing ---------------------------------------------------------------------
 
 const EMPTY = {
@@ -100,6 +140,7 @@ function rows(id, items, empty) {
 }
 
 function draw() {
+  drawPhotos();
   const { answers, notes, reminders, counts, consent } = overview;
   const [latest, ...earlier] = answers;
 
@@ -239,7 +280,10 @@ $('send').onclick = run($('send'), async () => {
 // ---- start -------------------------------------------------------------------------
 
 async function load() {
-  overview = await api('GET', '/api/family/overview');
+  [overview, photos] = await Promise.all([
+    api('GET', '/api/family/overview'),
+    api('GET', '/api/family/photos').then((result) => result.photos),
+  ]);
   $('signed-out').hidden = true;
   $('home').hidden = false;
   draw();

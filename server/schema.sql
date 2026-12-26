@@ -45,6 +45,9 @@ create table if not exists recordings (
   received_at text not null,
   recovered integer not null default 0,
   bytes integer not null,
+  -- The highest event number in the home when this audio arrived. A later
+  -- withdrawal has a higher number, so this recording must then be deleted.
+  event_seq integer not null default 0,
   deleted_at text
 );
 create table if not exists voice_notes (
@@ -55,3 +58,12 @@ create table if not exists voice_notes (
   bytes integer not null,
   deleted_at text
 );
+-- Family photos shown on the frame. JPEG only; the family page resizes first.
+create table if not exists photos (
+  id text primary key,
+  home_id text not null references homes(id),
+  created_at text not null,
+  bytes integer not null,
+  deleted_at text
+);
+
