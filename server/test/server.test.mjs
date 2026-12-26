@@ -4,6 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../app.mjs';
 
 let app, base, dataDir, clock;
@@ -96,6 +97,35 @@ test('a family cannot write into another home\'s photos', async () => {
   })).json();
   assert.deepEqual((await (await call('GET', '/api/family/photos', { cookie: b.cookie })).json()).photos, []);
   assert.equal((await call('DELETE', `/api/family/photos/${id}`, { cookie: b.cookie })).status, 404);
+});
+
+test('an old database keeps answers that came after its last withdrawal', async () => {
+  await app.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+  const old = new DatabaseSync(path.join(dataDir, 'parentcare.db'));
+  old.exec(`
+    create table homes (id text primary key, name text not null, question_time text not null default '10:00', created_at text not null, last_seen_at text);
+    create table events (seq integer primary key autoincrement, home_id text not null, id text not null, at text not null, type text not null, fields text not null, unique (home_id, id));
+    create table recordings (id text primary key, home_id text not null, question_id text, recorded_at text not null, received_at text not null, recovered integer not null default 0, bytes integer not null, deleted_at text);
+  `);
+  old.prepare("insert into homes (id, name, created_at) values ('old-home', 'Old', '2026-12-01T00:00:00Z')").run();
+  const addEvent = old.prepare('insert into events (home_id, id, at, type, fields) values (?, ?, ?, ?, ?)');
+  addEvent.run('old-home', 'e1', '2026-12-01T00:00:00Z', 'CONSENT_ACCEPTED', '{}');
+  addEvent.run('old-home', 'e2', '2026-12-02T00:00:00Z', 'CONSENT_WITHDRAWN', '{}');
+  addEvent.run('old-home', 'e3', '2026-12-03T00:00:00Z', 'CONSENT_ACCEPTED', '{}');
+  old.prepare(`insert into recordings (id, home_id, question_id, recorded_at, received_at, bytes)
+    values ('kept-answer', 'old-home', '2026-12-04#p1', '2026-12-04T00:00:00Z', '2026-12-04T00:00:00Z', 10)`).run();
+  old.close();
+
+  await open();
+  const family = await call('POST', '/api/family/login', {
+    body: { code: app.issueCode(app.homes()[0].id, 'family').code },
+  });
+  const overview = await (await call('GET', '/api/family/overview', {
+    cookie: family.headers.get('set-cookie').split(';')[0],
+  })).json();
+  assert.deepEqual(overview.answers.map((a) => a.id), ['kept-answer']);
 });
 
 test('one family cannot reach another family', async () => {

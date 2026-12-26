@@ -65,10 +65,9 @@ class SettingsActivity : Activity() {
         }
         root.addView(pairedStatus)
         root.addView(button(getString(R.string.pair_now)) {
-            AppGraph.settings.pairingCode = pairingInput.text.toString().trim()
-            AppGraph.settings.deviceToken = null
+            val code = pairingInput.text.toString().trim()
             AppGraph.background {
-                val status = AppGraph.sync.bootstrapIfNeeded()
+                val status = AppGraph.sync.pair(code)
                 if (status == 0) AppGraph.sync.pullSettings()
                 val message = when (status) {
                     0 -> R.string.paired

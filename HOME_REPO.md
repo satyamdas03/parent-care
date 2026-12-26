@@ -73,6 +73,9 @@ Newest first. One entry per day, with a line for each push: what changed, why, a
 
 ### 2026-12-26
 
+- Upgrade safety: opening an older database sets each existing answer's event number to the home's current maximum, so the new withdrawal rule cannot delete an answer that was already there. Re-pairing now resets the sent-events mark on success and keeps the old token if the new code is wrong. Photo and voice-note downloads write to a temporary file and only replace the real one when the length matches and, for photos, the image decodes.
+- Web polish from the rendered screenshots: the stray `>` is gone, the top menu lines up with the content column, portrait thumbnails crop from the top, Delete sits below each photo at full tap size, the picker accepts any image and says when the browser cannot open one, and the status bar clears after four seconds (errors stay longer).
+
 - Family photos: the family page adds several at once (resized in the browser to 1920 px JPEG, which strips location and camera data), shows them and deletes them; the server stores JPEG only, caps a home at 200, and serves them to the page and the tablet with home checks; the tablet downloads them for the offline slideshow and drops the ones the family deleted.
 - Consent ordering fixed: each recording remembers the home's event number when it arrived, and a withdrawal deletes only audio older than it, so a withdraw-and-accept batch is safe and a later answer survives. Uploads now run in strict order — facts, purge, then audio — and stop if the first two fail. Orphaned and half-written media is cleaned at startup.
 - Fixed the clone: executable bits on `gradlew` and both scripts; `test.sh` skips Android with a reason when the SDK is absent and ends `PASS, with N checks skipped`; `start.sh` only installs on an emulator or with `--install`.

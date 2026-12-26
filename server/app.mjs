@@ -46,6 +46,10 @@ export function createApp({ dataDir, now = () => new Date() }) {
   // Databases made before the consent ordering rule need the new column.
   if (!db.prepare('pragma table_info(recordings)').all().some((c) => c.name === 'event_seq')) {
     db.exec('alter table recordings add column event_seq integer not null default 0');
+    // Rows from before this rule are treated as arriving now, so an upgrade
+    // never deletes an answer that was already there.
+    db.exec(`update recordings set event_seq =
+      (select coalesce(max(seq), 0) from events e where e.home_id = recordings.home_id)`);
   }
 
   const statements = new Map();

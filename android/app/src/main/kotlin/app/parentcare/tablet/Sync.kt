@@ -96,8 +96,8 @@ class Sync(
      * status on refusal (401 wrong code, 429 too many tries), -1 for no server,
      * -2 when no code has been entered. The family token never reaches the tablet.
      */
-    fun bootstrapIfNeeded(): Int {
-        if (settings.deviceToken != null) return 0
+    fun bootstrapIfNeeded(force: Boolean = false): Int {
+        if (settings.deviceToken != null && !force) return 0
         val code = settings.pairingCode
             ?.uppercase()
             ?.replace(Regex("\\s+"), "")
@@ -106,9 +106,18 @@ class Sync(
         val (status, response) = request("POST", "/api/bootstrap", body, null, code) ?: return -1
         if (status !in 200..299) return status
         val json = runCatching { JSONObject(response) }.getOrNull() ?: return -1
-        settings.deviceToken = json.optString("deviceToken").takeIf { it.isNotBlank() } ?: return -1
+        val token = json.optString("deviceToken").takeIf { it.isNotBlank() } ?: return -1
+        settings.deviceToken = token
+        // A new home has seen none of this tablet's events yet.
+        settings.lastPushedIndex = 0
         applySettings(json)
         return 0
+    }
+
+    /** Re-pair without losing a working token if the new code is wrong. */
+    fun pair(code: String): Int {
+        settings.pairingCode = code.trim()
+        return bootstrapIfNeeded(force = true)
     }
 
     private fun applySettings(json: JSONObject) {
@@ -216,7 +225,10 @@ class Sync(
             val id = photos.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() } ?: continue
             keep += id
             val file = File(dir, "$id.jpg")
-            if (!file.exists() || file.length() == 0L) downloadPhoto(id, file)
+            if (!file.exists() || file.length() == 0L || !isDecodableJpeg(file)) {
+                file.delete()
+                downloadPhoto(id, file)
+            }
         }
         dir.listFiles { f -> f.extension == "jpg" }?.forEach { if (it.nameWithoutExtension !in keep) it.delete() }
         return true
@@ -229,8 +241,15 @@ class Sync(
 
     private fun photoDir(): File = File(context.filesDir, "photos").apply { mkdirs() }
 
+    private fun isDecodableJpeg(file: File): Boolean {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
+    }
+
     private fun downloadPhoto(id: String, target: File): Boolean {
         val token = settings.deviceToken ?: return false
+        val temp = File(target.parentFile, "$id.tmp").apply { delete() }
         val connection = try {
             (URL("$base/api/photos/$id/image").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -243,9 +262,19 @@ class Sync(
         }
         return try {
             if (connection.responseCode !in 200..299) return false
-            connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
-            target.length() > 0
+            val expected = connection.contentLengthLong
+            connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            val complete = temp.length() > 0 &&
+                (expected < 0 || temp.length() == expected) &&
+                isDecodableJpeg(temp)
+            if (!complete) {
+                temp.delete()
+                return false
+            }
+            target.delete()
+            temp.renameTo(target)
         } catch (_: Throwable) {
+            temp.delete()
             false
         } finally {
             connection.disconnect()
@@ -260,6 +289,8 @@ class Sync(
 
     private fun downloadVoiceNote(id: String): File? {
         val token = settings.deviceToken ?: return null
+        val target = voiceFile(id)
+        val temp = File(target.parentFile, "$id.tmp").apply { delete() }
         val connection = try {
             (URL("$base/api/voice-notes/$id/audio").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -272,10 +303,17 @@ class Sync(
         }
         return try {
             if (connection.responseCode !in 200..299) return null
-            val target = voiceFile(id)
-            connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
-            target.takeIf { it.length() > 0 }
+            val expected = connection.contentLengthLong
+            connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            // A dropped connection must not leave a playable-looking stub.
+            if (temp.length() <= 0 || (expected >= 0 && temp.length() != expected)) {
+                temp.delete()
+                return null
+            }
+            target.delete()
+            if (temp.renameTo(target)) target else null
         } catch (_: Throwable) {
+            temp.delete()
             null
         } finally {
             connection.disconnect()

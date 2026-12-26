@@ -13,10 +13,10 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function say(text) {
+function say(text, ms = 4000) {
   $('status').textContent = text;
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
+  statusTimer = setTimeout(() => { $('status').textContent = ''; }, ms);
 }
 
 async function api(method, path, body, type) {
@@ -39,7 +39,7 @@ function run(button, work) {
   return async (event) => {
     event?.preventDefault();
     button.disabled = true;
-    try { await work(); } catch (error) { say(error.message); } finally { button.disabled = false; }
+    try { await work(); } catch (error) { say(error.message, 9000); } finally { button.disabled = false; }
   };
 }
 
@@ -97,7 +97,12 @@ function drawPhotos() {
 /** Shrinks in the browser, which also drops the location and camera data
  *  inside the original file. */
 async function shrinkPhoto(file) {
-  const bitmap = await createImageBitmap(file);
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`${file.name} could not be opened by this browser. Try a JPEG or PNG.`);
+  }
   const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
@@ -118,7 +123,7 @@ $('photo-input').onchange = async (event) => {
       if (!blob) throw new Error(`${file.name} could not be prepared.`);
       await api('POST', '/api/family/photos', blob, 'image/jpeg');
     } catch (error) {
-      say(error.message);
+      say(error.message, 9000);
       return;
     }
   }
